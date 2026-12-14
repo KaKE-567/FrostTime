@@ -5,11 +5,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -162,6 +164,7 @@ fun MainDashboardScreen(
                 Modifier
                     .fillMaxWidth()
                     .background(Console.Paper)
+                    .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 14.dp),
             ) {
                 if (isSearchActive) {
@@ -300,8 +303,6 @@ fun MainDashboardScreen(
                                     hourlyBuckets = data.hourlyBuckets,
                                     rangeTitle = selectedRange.label,
                                 )
-                                Spacer(Modifier.height(10.dp))
-                                HourRecordLegend(topApps = data.appList)
                             }
                         }
 
@@ -317,24 +318,65 @@ fun MainDashboardScreen(
                             }
                         }
 
+                        // The record above already carries the day's shape and its peak, so this
+                        // is one row of navigation rather than a second copy of the same chart.
                         if (data.hourlyBuckets.isNotEmpty()) {
                             item {
-                                ConsolePanel {
-                                    HourlyBarChart(
-                                        hourlyBuckets = data.hourlyBuckets,
-                                        onClick = { showActivityDetail = true },
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showActivityDetail = true }
+                                        .padding(vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Hour by hour",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Console.Ink,
+                                        )
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = "Open timeline",
+                                            tint = Console.Muted,
+                                            modifier = Modifier
+                                                .padding(start = 2.dp)
+                                                .size(16.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = "Every app, every hour",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Console.Muted,
                                     )
                                 }
                             }
                         }
 
                         item {
-                            Column(Modifier.padding(top = 18.dp)) {
-                                SectionHead(
-                                    title = "Apps by time",
-                                    trailing = "${filteredApps.size} apps",
-                                )
+                            Column(Modifier.padding(top = 26.dp)) {
                                 Hairline()
+                                Spacer(Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Bottom,
+                                ) {
+                                    Text(
+                                        text = "Apps by time",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Console.Ink,
+                                    )
+                                    Text(
+                                        text = "${filteredApps.size} apps",
+                                        style = MeasuredStyle.copy(fontSize = 12.sp),
+                                        color = Console.Muted,
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
                             }
                         }
 
@@ -382,6 +424,7 @@ fun AccentButton(text: String, modifier: Modifier = Modifier, onClick: () -> Uni
         style = MaterialTheme.typography.labelLarge,
         color = Console.AccentInk,
         fontWeight = FontWeight.Medium,
+        textAlign = TextAlign.Center,
     )
 }
 
@@ -396,6 +439,7 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit
             .padding(horizontal = 16.dp, vertical = 10.dp),
         style = MaterialTheme.typography.labelLarge,
         color = Console.Ink,
+        textAlign = TextAlign.Center,
     )
 }
 

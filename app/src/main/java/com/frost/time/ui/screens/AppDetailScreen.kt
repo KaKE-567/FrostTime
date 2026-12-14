@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.frost.time.data.AppUsageInfo
@@ -84,12 +86,32 @@ fun AppDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Console.Muted)
                 }
+                // The app's own icon: the fastest way to confirm which app this record is.
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(Console.Paper3, MarkShape)
+                        .border(1.dp, Console.Rule, MarkShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (heroIcon != null) {
+                        Image(heroIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                    } else {
+                        Text(
+                            text = appInfo.appName.take(1).lowercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Console.Cool,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = appInfo.appName,
@@ -113,6 +135,25 @@ fun AppDetailScreen(
                 }
             }
         },
+        // The actions sit on a bar at the foot, so the record owns the screen and the
+        // controls never float in the middle of an empty page.
+        bottomBar = {
+            Column(Modifier.background(Console.Paper)) {
+                Hairline()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AccentButton("Open app", Modifier.weight(1f)) { onLaunchApp(appInfo.packageName) }
+                    GhostButton(if (appInfo.isSuspended) "Unfreeze" else "Freeze", Modifier.weight(1f)) {
+                        onToggleFreeze(appInfo.packageName, !appInfo.isSuspended)
+                    }
+                }
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -120,68 +161,53 @@ fun AppDetailScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp),
         ) {
-            // The reading first: what this app took, and its share.
+            // The reading is the hero, set at the same scale as the dashboard's total.
             item {
-                Row(
-                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(Console.Paper3, MarkShape)
-                            .border(1.dp, Console.Rule, MarkShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (heroIcon != null) {
-                            Image(heroIcon, contentDescription = appInfo.appName, modifier = Modifier.size(32.dp))
-                        } else {
-                            Text(
-                                text = appInfo.appName.take(1).lowercase(),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Console.Cool,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Reading(value = formatDurationFull(appInfo.durationMs), size = 36)
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StateChip("${(appInfo.percentage * 100).toInt()}% of screen time", Console.Cool)
-                            if (appInfo.isSuspended) StateChip("frozen", Console.Bad)
-                        }
+                Column(Modifier.padding(top = 8.dp, bottom = 16.dp)) {
+                    PanelLabel("Time in ${appInfo.appName}")
+                    Spacer(Modifier.height(4.dp))
+                    MeasuredText(
+                        value = formatDurationFull(appInfo.durationMs),
+                        size = 64,
+                        lineHeight = 66,
+                        letterSpacing = -0.055f,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StateChip("${(appInfo.percentage * 100).toInt()}% of screen time", Console.Cool)
+                        StateChip("${appInfo.launchCount} opens", Console.Muted)
+                        if (appInfo.isSuspended) StateChip("frozen", Console.Bad)
                     }
                 }
             }
 
             item { Hairline() }
 
-            // The same tick record, for this one app.
+            // The same band the dashboard draws, for this one app. The chosen hour is amber.
             item {
                 ConsolePanel(modifier = Modifier.padding(vertical = 14.dp)) {
                     PanelLabel("Use in each hour")
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .height(112.dp),
                     ) {
                         val gap = size.width / 24
-                        val barWidth = (gap * 0.42f).coerceAtLeast(2.dp.toPx())
-                        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                        val barWidth = (gap * 0.62f).coerceAtLeast(2.dp.toPx())
+                        val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                         for (hour in 0..23) {
                             val dur = appHourlyUsage[hour]
                             val used = dur > 0
                             val heightPx = if (used) {
-                                size.height * (0.15f + 0.85f * (dur.toFloat() / maxAppHourly))
+                                size.height * (0.20f + 0.80f * (dur.toFloat() / maxAppHourly))
                             } else {
                                 3.dp.toPx()
                             }
                             drawRoundRect(
                                 color = when {
                                     hour == selectedHour -> Console.Accent
-                                    used -> Console.Cool.copy(alpha = 0.55f)
+                                    used -> Console.Cool.copy(alpha = 0.8f)
                                     else -> Console.Rule
                                 },
                                 topLeft = Offset(gap * hour + (gap - barWidth) / 2f, size.height - heightPx),
@@ -213,8 +239,9 @@ fun AppDetailScreen(
                     (0..23).forEach { h ->
                         val used = appHourlyUsage[h] > 0
                         val selected = h == selectedHour
-                        Text(
-                            text = formatHour(h),
+                        MeasuredText(
+                            value = formatHour(h),
+                            size = 11,
                             modifier = Modifier
                                 .background(
                                     when {
@@ -235,9 +262,7 @@ fun AppDetailScreen(
                                 )
                                 .clickable { selectedHour = h }
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
-                            style = MeasuredStyle.copy(fontSize = 11.sp),
                             color = if (selected) Console.AccentInk else Console.Ink2,
-                            maxLines = 1,
                         )
                     }
                 }
@@ -284,22 +309,7 @@ fun AppDetailScreen(
                 }
             }
 
-            item { Hairline() }
-
-            // Open is the primary action; freeze the secondary.
-            item {
-                Row(
-                    modifier = Modifier.padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AccentButton("Open app") { onLaunchApp(appInfo.packageName) }
-                    GhostButton(if (appInfo.isSuspended) "Unfreeze" else "Freeze") {
-                        onToggleFreeze(appInfo.packageName, !appInfo.isSuspended)
-                    }
-                }
-            }
-
-            item { Spacer(Modifier.height(32.dp)) }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }
@@ -309,12 +319,7 @@ private fun FactColumn(label: String, value: String, modifier: Modifier = Modifi
     Column(modifier = modifier) {
         PanelLabel(label)
         Spacer(Modifier.height(4.dp))
-        Text(
-            text = value,
-            style = MeasuredStyle.copy(fontSize = 20.sp),
-            color = Console.Ink,
-            maxLines = 1,
-        )
+        MeasuredText(value = value, size = 20)
     }
 }
 
@@ -326,36 +331,4 @@ private fun openSystemSettings(context: Context, packageName: String) {
         }
         context.startActivity(intent)
     } catch (_: Exception) {}
-}
-
-private fun formatHourRange(hour: Int): String {
-    val next = (hour + 1) % 24
-    return "${formatHour(hour)} to ${formatHour(next)}"
-}
-
-private fun formatMinutes(durationMs: Long): String {
-    val mins = TimeUnit.MILLISECONDS.toMinutes(durationMs)
-    return if (mins > 0) "${mins}m" else "< 1m"
-}
-
-private fun formatExactTime(durationMs: Long): String {
-    val mins = TimeUnit.MILLISECONDS.toMinutes(durationMs)
-    val secs = TimeUnit.MILLISECONDS.toSeconds(durationMs) % 60
-    return when {
-        mins > 0 -> "${mins}m ${secs}s"
-        secs > 0 -> "${secs}s"
-        else -> "0s"
-    }
-}
-
-private fun formatDurationFull(durationMs: Long): String {
-    val hours = TimeUnit.MILLISECONDS.toHours(durationMs)
-    val mins = TimeUnit.MILLISECONDS.toMinutes(durationMs) % 60
-    val secs = TimeUnit.MILLISECONDS.toSeconds(durationMs) % 60
-    return when {
-        hours > 0 -> "${hours}h ${mins}m"
-        mins > 0 -> "${mins}m ${secs}s"
-        secs > 0 -> "${secs}s"
-        else -> "0s"
-    }
 }

@@ -1,35 +1,27 @@
 package com.frost.time.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.frost.time.data.AppUsageInfo
 import com.frost.time.data.HourlyUsage
 import com.frost.time.ui.theme.Console
-import com.frost.time.ui.theme.MeasuredStyle
 import java.util.concurrent.TimeUnit
 
 /**
- * The signature: a 24-hour record. Each hour is a hairline tick on the ground; the hours the
- * phone was in use are filled. It replaces the donut, because screen time is a record over
- * a day, not a share of a circle.
+ * The signature: the day as one continuous band divided into 24 hour cells. Each cell rises
+ * from a shared hairline floor in proportion to its share of the busiest hour, so a day
+ * reads as one shape rather than 24 separate marks. The busiest hour is amber; other used
+ * hours are cool blue; unused hours are the floor itself.
  *
- * Also acts as the summary: the reading, its unit, and when the day started and ended.
+ * Replaces the donut: screen time is a record over a day, not a share of a circle.
  */
 @Composable
 fun HourRecord(
@@ -40,77 +32,59 @@ fun HourRecord(
 ) {
     val hours = TimeUnit.MILLISECONDS.toHours(totalScreenTimeMs)
     val minutes = TimeUnit.MILLISECONDS.toMinutes(totalScreenTimeMs) % 60
-
-    val firstHour = hourlyBuckets.firstOrNull { it.durationMs > 0 }?.hour
-    val lastHour = hourlyBuckets.lastOrNull { it.durationMs > 0 }?.hour
     val maxHour = hourlyBuckets.maxOfOrNull { it.durationMs }?.coerceAtLeast(1L) ?: 1L
-
-    // The record draws once, when its source changes.
-    val fill by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = 500),
-        label = "recordFill",
-    )
+    val peakHour = hourlyBuckets.maxByOrNull { it.durationMs }?.hour ?: -1
+    val peakMs = hourlyBuckets.maxByOrNull { it.durationMs }?.durationMs ?: 0L
+    val activeHours = hourlyBuckets.count { it.durationMs > 0 }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column {
-                PanelLabel("Screen time")
-                Spacer(Modifier.height(6.dp))
-                Reading(
-                    value = formatHoursMinutes(hours, minutes),
-                    size = 56,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                PanelLabel(rangeTitle)
-                if (firstHour != null && lastHour != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "${formatHour(firstHour)} to ${formatHour(lastHour + 1)}",
-                        style = MeasuredStyle.copy(fontSize = 13.sp),
-                        color = Console.Muted,
-                    )
-                }
-            }
-        }
+        PanelLabel("Screen time, $rangeTitle".lowercase())
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(4.dp))
 
-        // 24 ticks; heights carry the hour's share of the busiest hour.
+        // The reading is the page's one loud thing: set huge, tight, on the ground itself.
+        MeasuredText(
+            value = formatHoursMinutes(hours, minutes),
+            size = 76,
+            lineHeight = 76,
+            letterSpacing = -0.055f,
+        )
+
+        Spacer(Modifier.height(16.dp))
+
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp),
+                .height(112.dp),
         ) {
-            val count = 24
-            val gap = size.width / count
-            val barWidth = (gap * 0.42f).coerceAtLeast(2.dp.toPx())
-            val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            val cell = size.width / 24f
+            val innerGap = cell * 0.16f
+            val barWidth = cell - innerGap
+            val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            val floor = 3.dp.toPx()
 
-            for (i in 0 until count) {
-                val bucket = hourlyBuckets.getOrNull(i)
-                val used = (bucket?.durationMs ?: 0L) > 0L
-                val share = if (bucket != null) {
-                    (bucket.durationMs.toFloat() / maxHour.toFloat()).coerceIn(0f, 1f)
-                } else 0f
+            drawRect(
+                color = Console.Rule,
+                topLeft = Offset(0f, size.height - floor),
+                size = Size(size.width, floor),
+            )
 
-                // Empty hours keep a short baseline tick so the day reads as a continuous scale.
-                val heightPx = if (used) {
-                    (size.height * (0.18f + 0.82f * share)) * fill
+            hourlyBuckets.take(24).forEachIndexed { hour, bucket ->
+                val used = bucket.durationMs > 0
+                val share = bucket.durationMs.toFloat() / maxHour.toFloat()
+                val height = if (used) {
+                    (size.height * (0.20f + 0.80f * share)).coerceAtLeast(floor * 3)
                 } else {
-                    4.dp.toPx()
+                    floor
                 }
-
-                val x = gap * i + (gap - barWidth) / 2f
                 drawRoundRect(
-                    color = if (used) Console.Accent else Console.Rule,
-                    topLeft = Offset(x, size.height - heightPx),
-                    size = Size(barWidth, heightPx),
+                    color = when {
+                        !used -> Console.Rule
+                        hour == peakHour -> Console.Accent
+                        else -> Console.Cool.copy(alpha = 0.8f)
+                    },
+                    topLeft = Offset(cell * hour + innerGap / 2f, size.height - height),
+                    size = Size(barWidth, height),
                     cornerRadius = radius,
                 )
             }
@@ -118,7 +92,6 @@ fun HourRecord(
 
         Spacer(Modifier.height(8.dp))
 
-        // Hour axis: only the ends are named, so the label face is not a grid of numbers.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -129,59 +102,47 @@ fun HourRecord(
             Text("6 pm", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
             Text("12 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
         }
+
+        Spacer(Modifier.height(16.dp))
+        Hairline()
+        Spacer(Modifier.height(14.dp))
+
+        // The record's three facts, in one row. This is what the duplicate chart used to say.
+        Row(modifier = Modifier.fillMaxWidth()) {
+            RecordFact(
+                label = "Busiest hour",
+                value = if (peakHour >= 0) formatHour(peakHour) else "none",
+                accent = true,
+                modifier = Modifier.weight(1f),
+            )
+            RecordFact(
+                label = "Peak",
+                value = if (peakMs > 0) formatMinutes(peakMs) else "none",
+                modifier = Modifier.weight(1f),
+            )
+            RecordFact(
+                label = "Hours in use",
+                value = "$activeHours/24",
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
-/**
- * The record's scale legend: which app the amber hours belong to, and that the ticks are
- * hours. Kept separate so the summary screen can place it under the record.
- */
 @Composable
-fun HourRecordLegend(topApps: List<AppUsageInfo>, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(width = 10.dp, height = 3.dp)
-                    .background(Console.Accent),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("Hour in use", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(width = 10.dp, height = 3.dp)
-                    .background(Console.Rule),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("No use", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-        }
-        if (topApps.isNotEmpty()) {
-            Text(
-                text = "Most: ${topApps.first().appName}",
-                style = MaterialTheme.typography.labelSmall,
-                color = Console.Muted,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-internal fun formatHoursMinutes(hours: Long, minutes: Long): String =
-    if (hours > 0) "$hours h $minutes m" else "$minutes m"
-
-internal fun formatHour(hour: Int): String {
-    val h = ((hour % 24) + 24) % 24
-    return when {
-        h == 0 -> "12 am"
-        h < 12 -> "$h am"
-        h == 12 -> "noon"
-        else -> "${h - 12} pm"
+private fun RecordFact(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+) {
+    Column(modifier = modifier) {
+        PanelLabel(label)
+        Spacer(Modifier.height(3.dp))
+        MeasuredText(
+            value = value,
+            size = 13,
+            color = if (accent) Console.Accent else Console.Ink2,
+        )
     }
 }

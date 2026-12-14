@@ -3,6 +3,7 @@ package com.frost.time.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -75,6 +76,7 @@ fun ActivityTimelineScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -120,9 +122,9 @@ fun ActivityTimelineScreen(
                     }
                     Spacer(Modifier.width(14.dp))
                     if (peakBucket != null && peakBucket.durationMs > 0) {
-                        Text(
-                            text = formatHourRange(peakBucket.hour),
-                            style = MeasuredStyle.copy(fontSize = 13.sp),
+                        MeasuredText(
+                            value = formatHourRange(peakBucket.hour),
+                            size = 13,
                             color = Console.Muted,
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
@@ -141,9 +143,9 @@ fun ActivityTimelineScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PanelLabel("Tap an hour")
-                        Text(
-                            text = formatHour(selectedHour),
-                            style = MeasuredStyle.copy(fontSize = 13.sp),
+                        MeasuredText(
+                            value = formatHour(selectedHour),
+                            size = 13,
                             color = Console.Accent,
                         )
                     }
@@ -154,20 +156,20 @@ fun ActivityTimelineScreen(
                             .height(120.dp),
                     ) {
                         val gap = size.width / 24
-                        val barWidth = (gap * 0.5f).coerceAtLeast(2.dp.toPx())
-                        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                        val barWidth = (gap * 0.62f).coerceAtLeast(2.dp.toPx())
+                        val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                         hourlyBuckets.forEachIndexed { i, bucket ->
                             val used = bucket.durationMs > 0
                             val isSelected = bucket.hour == selectedHour
                             val heightPx = if (used) {
-                                size.height * (0.12f + 0.88f * (bucket.durationMs.toFloat() / maxDuration))
+                                size.height * (0.20f + 0.80f * (bucket.durationMs.toFloat() / maxDuration))
                             } else {
                                 3.dp.toPx()
                             }
                             drawRoundRect(
                                 color = when {
                                     isSelected -> Console.Accent
-                                    used -> Console.Cool.copy(alpha = 0.55f)
+                                    used -> Console.Cool.copy(alpha = 0.8f)
                                     else -> Console.Rule
                                 },
                                 topLeft = Offset(gap * i + (gap - barWidth) / 2f, size.height - heightPx),
@@ -199,8 +201,9 @@ fun ActivityTimelineScreen(
                     hourlyBuckets.forEach { b ->
                         val selected = b.hour == selectedHour
                         val used = b.durationMs > 0
-                        Text(
-                            text = formatHour(b.hour),
+                        MeasuredText(
+                            value = formatHour(b.hour),
+                            size = 11,
                             modifier = Modifier
                                 .background(
                                     when {
@@ -210,11 +213,18 @@ fun ActivityTimelineScreen(
                                     },
                                     ConsoleShape.chip,
                                 )
+                                .border(
+                                    1.dp,
+                                    when {
+                                        selected -> Console.Accent
+                                        used -> Console.Cool.copy(alpha = 0.4f)
+                                        else -> Console.Rule
+                                    },
+                                    ConsoleShape.chip,
+                                )
                                 .clickable { selectedHour = b.hour }
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
-                            style = MeasuredStyle.copy(fontSize = 11.sp),
                             color = if (selected) Console.AccentInk else Console.Ink2,
-                            maxLines = 1,
                         )
                     }
                 }
@@ -283,25 +293,5 @@ fun ActivityTimelineScreen(
 
             item { Spacer(Modifier.height(32.dp)) }
         }
-    }
-}
-
-private fun formatHourRange(hour: Int): String {
-    val next = (hour + 1) % 24
-    return "${formatHour(hour)} to ${formatHour(next)}"
-}
-
-private fun formatMinutes(durationMs: Long): String {
-    val mins = TimeUnit.MILLISECONDS.toMinutes(durationMs)
-    return if (mins > 0) "${mins}m" else "< 1m"
-}
-
-private fun formatExactTime(durationMs: Long): String {
-    val mins = TimeUnit.MILLISECONDS.toMinutes(durationMs)
-    val secs = TimeUnit.MILLISECONDS.toSeconds(durationMs) % 60
-    return when {
-        mins > 0 -> "${mins}m ${secs}s"
-        secs > 0 -> "${secs}s"
-        else -> "0s"
     }
 }

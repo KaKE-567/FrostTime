@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.frost.time.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,6 +161,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                         isToday = range.isToday
                     )
                 )
+            } catch (e: CancellationException) {
+                // A newer load cancelled this one; that is the design, not a failure.
+                throw e
             } catch (e: Exception) {
                 if (_uiState.value !is UiState.Success) {
                     _uiState.value = UiState.Error(e.message ?: "Could not read usage data")

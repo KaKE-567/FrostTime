@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,47 @@ fun PanelLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * A measured value set in mono. A monospace space is a full character cell, so at display
+ * sizes "13m 3s" splits into two floating numbers; the gap between number and unit is set
+ * to a fraction of the space's own advance so the reading stays one phrase.
+ */
+@Composable
+fun MeasuredText(
+    value: String,
+    size: Int,
+    modifier: Modifier = Modifier,
+    color: Color = Console.Ink,
+    lineHeight: Int = (size * 1.02f).toInt(),
+    letterSpacing: Float = -0.06f,
+) {
+    val base = MeasuredStyle.copy(
+        fontSize = size.sp,
+        lineHeight = lineHeight.sp,
+        letterSpacing = letterSpacing.em,
+    )
+    Text(
+        text = tightenSpaces(value, size),
+        modifier = modifier,
+        style = base,
+        color = color,
+        maxLines = 1,
+    )
+}
+
+/** Sets every run of spaces to a fraction of its advance, keeping the words close. */
+private fun tightenSpaces(value: String, size: Int): AnnotatedString =
+    buildAnnotatedString {
+        append(value)
+        Regex(" +").findAll(value).forEach {
+            addStyle(
+                SpanStyle(fontSize = (size * 0.26f).sp),
+                it.range.first,
+                it.range.last + 1,
+            )
+        }
+    }
+
 /** What the device measured: mono, tabular, with its unit. */
 @Composable
 fun Reading(
@@ -58,25 +102,12 @@ fun Reading(
     size: Int = 40,
     color: Color = Console.Ink,
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
-        Text(
-            text = value,
-            style = MeasuredStyle.copy(
-                fontSize = size.sp,
-                lineHeight = size.sp,
-                letterSpacing = (-0.03).em,
-            ),
-            color = color,
-        )
-        if (unit != null) {
-            Text(
-                text = unit,
-                style = MeasuredStyle.copy(fontSize = (size * 0.36f).sp),
-                color = Console.Muted,
-                modifier = Modifier.padding(start = 3.dp, bottom = (size * 0.06f).dp),
-            )
-        }
-    }
+    MeasuredText(
+        value = if (unit == null) value else "$value $unit",
+        size = size,
+        modifier = modifier,
+        color = color,
+    )
 }
 
 /** A state chip: a rule at 4px radius, tinted by meaning, carrying state only. */

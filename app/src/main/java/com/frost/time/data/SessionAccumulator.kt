@@ -38,7 +38,6 @@ internal class SessionAccumulator(
         private set
     var sessionCount = 0
         private set
-    private var screenWakeCount = 0
 
     private var foregroundPkg: String? = null
     private var foregroundStart = 0L
@@ -55,10 +54,7 @@ internal class SessionAccumulator(
                 }
                 return
             }
-            SCREEN_INTERACTIVE -> {
-                if (timestamp in queryStart..queryEnd) screenWakeCount++
-                return
-            }
+            SCREEN_INTERACTIVE -> return
             SCREEN_NON_INTERACTIVE -> {
                 // A foreground session cannot outlive the screen, so close it here
                 // rather than waiting for an ACTIVITY_PAUSED that may never arrive.
