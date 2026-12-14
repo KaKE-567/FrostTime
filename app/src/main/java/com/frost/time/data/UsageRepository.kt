@@ -181,6 +181,12 @@ class UsageRepository(private val context: Context) {
 
         val totalTimeMs = durations.values.sum()
 
+        // Suspension is asked once per package per load, not once per hour bucket: the
+        // hourly list below can hold the same package in up to 24 buckets.
+        val suspensionCache = HashMap<String, Boolean>()
+        fun suspended(pkg: String): Boolean =
+            suspensionCache.getOrPut(pkg) { isSuspended(pkg) }
+
         val appList = durations.entries
             .sortedByDescending { it.value }
             .map { (pkg, timeMs) ->
@@ -192,7 +198,7 @@ class UsageRepository(private val context: Context) {
                     durationMs = timeMs,
                     percentage = if (totalTimeMs > 0) timeMs.toFloat() / totalTimeMs else 0f,
                     isSystemApp = meta.isSystemApp,
-                    isSuspended = isSuspended(pkg),
+                    isSuspended = suspended(pkg),
                     launchCount = events.appLaunchCounts[pkg] ?: 0,
                 )
             }
@@ -211,6 +217,10 @@ class UsageRepository(private val context: Context) {
                         durationMs = dur,
                         percentage = if (hourTotal > 0) dur.toFloat() / hourTotal else 0f,
                         isSystemApp = meta.isSystemApp,
+                        isSuspended = suspended(pkg),
+                        // Carried through so the detail screen opened from the timeline
+                        // shows the app's opens, not a zero the bucket never held.
+                        launchCount = events.appLaunchCounts[pkg] ?: 0,
                     )
                 }
             HourlyUsage(
@@ -230,6 +240,13 @@ class UsageRepository(private val context: Context) {
             hourlyBuckets = hourlyBuckets,
             appList = appList,
             isRootActive = Shell.isAppGrantedRoot() == true,
+            insights = InsightCalculator.compute(
+                sessionIntervals = events.sessionIntervals,
+                hourlyDurations = events.hourlyDurations,
+                totalScreenTimeMs = totalTimeMs,
+                appList = appList,
+                sessionCount = events.sessionCount,
+            ),
         )
     }
 

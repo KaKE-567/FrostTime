@@ -1,14 +1,27 @@
 package com.frost.time.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -19,7 +32,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,6 +49,7 @@ import com.frost.time.data.RangeType
 import com.frost.time.data.UiState
 import com.frost.time.ui.components.*
 import com.frost.time.ui.theme.Console
+import com.frost.time.ui.theme.ConsoleMotion
 import com.frost.time.ui.theme.ConsoleShape
 import com.frost.time.ui.theme.MeasuredStyle
 import java.util.Calendar
@@ -51,6 +72,11 @@ fun MainDashboardScreen(
     var selectedAppForDetail by remember { mutableStateOf<AppUsageInfo?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // Held here rather than inside DashboardContent so it survives the screen swap: the
+    // slot is disposed while the reader is in the timeline or an app's record, and a
+    // state recreated there would drop them back at the top on the way back.
+    val dashboardListState = rememberLazyListState()
+
     LaunchedEffect(actionError) {
         actionError?.let {
             snackbarHostState.showSnackbar(it)
@@ -58,103 +84,165 @@ fun MainDashboardScreen(
         }
     }
 
-    if (selectedAppForDetail != null && uiState is UiState.Success) {
-        val successData = (uiState as UiState.Success).data
-        AppDetailScreen(
-            appInfo = selectedAppForDetail!!,
-            rangeLabel = selectedRange.label,
-            hourlyBuckets = successData.hourlyBuckets,
-            onBack = { selectedAppForDetail = null },
-            onLaunchApp = { viewModel.launchApp(it) },
-            onToggleFreeze = { pkg, freeze ->
-                viewModel.toggleAppFreeze(pkg, freeze)
-                selectedAppForDetail = selectedAppForDetail?.copy(isSuspended = freeze)
-            },
-        )
-        return
+    // Navigation is a state, not an early return, so the screen swap can animate. A hard
+    // `return` from inside a composable would tear the old screen out with no transition.
+    val destination = when {
+        selectedAppForDetail != null -> Destination.AppDetail
+        showActivityDetail -> Destination.Timeline
+        else -> Destination.Dashboard
     }
 
-    if (showActivityDetail && uiState is UiState.Success) {
-        val successData = (uiState as UiState.Success).data
-        ActivityTimelineScreen(
-            rangeLabel = selectedRange.label,
-            hourlyBuckets = successData.hourlyBuckets,
-            isRootActive = successData.isRootActive,
-            onBack = { showActivityDetail = false },
-            onLaunchApp = { viewModel.launchApp(it) },
-            onToggleFreeze = { pkg, freeze -> viewModel.toggleAppFreeze(pkg, freeze) },
-        )
-        return
-    }
-
-    if (showDatePicker) {
-        val initialUtcMillis = remember(selectedRange.startTime) {
-            val localCal = Calendar.getInstance().apply { timeInMillis = selectedRange.startTime }
-            Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                clear()
-                set(
-                    localCal.get(Calendar.YEAR),
-                    localCal.get(Calendar.MONTH),
-                    localCal.get(Calendar.DAY_OF_MONTH),
-                    0, 0, 0,
-                )
-            }.timeInMillis
-        }
-        val maxUtcMillis = remember {
-            val today = Calendar.getInstance()
-            Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                clear()
-                set(
-                    today.get(Calendar.YEAR),
-                    today.get(Calendar.MONTH),
-                    today.get(Calendar.DAY_OF_MONTH),
-                    23, 59, 59,
-                )
-            }.timeInMillis
-        }
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialUtcMillis,
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= maxUtcMillis
-            },
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            colors = DatePickerDefaults.colors(
-                containerColor = Console.Paper2,
-                titleContentColor = Console.Ink,
-                headlineContentColor = Console.Ink,
-                weekdayContentColor = Console.Muted,
-                subheadContentColor = Console.Muted,
-                yearContentColor = Console.Muted,
-                currentYearContentColor = Console.Cool,
-                selectedYearContentColor = Console.AccentInk,
-                selectedYearContainerColor = Console.Accent,
-                dayContentColor = Console.Ink2,
-                selectedDayContentColor = Console.AccentInk,
-                selectedDayContainerColor = Console.Accent,
-                todayContentColor = Console.Cool,
-                todayDateBorderColor = Console.Cool,
-                dividerColor = Console.Rule,
-            ),
-            confirmButton = {
-                TextButton(onClick = {
-                    showDatePicker = false
-                    datePickerState.selectedDateMillis?.let { viewModel.selectCustomDateFromUtcMillis(it) }
-                }) {
-                    Text("Select", color = Console.Accent, fontWeight = FontWeight.Medium)
+    AnimatedContent(
+        targetState = destination,
+        transitionSpec = {
+            fadeIn(tween(ConsoleMotion.SCREEN_MS)) togetherWith fadeOut(tween(ConsoleMotion.SCREEN_MS))
+        },
+        label = "screenSwap",
+    ) { dest ->
+        when (dest) {
+            Destination.Dashboard -> {
+                val successData = uiState as? UiState.Success
+                if (showDatePicker) {
+                    val initialUtcMillis = remember(selectedRange.startTime) {
+                        localDateToUtcMidnight(selectedRange.startTime)
+                    }
+                    val maxUtcMillis = remember { utcEndOfToday() }
+                    val datePickerState = rememberDatePickerState(
+                        initialSelectedDateMillis = initialUtcMillis,
+                        selectableDates = object : SelectableDates {
+                            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= maxUtcMillis
+                        },
+                    )
+                    DatePickerDialog(
+                        onDismissRequest = { showDatePicker = false },
+                        colors = DatePickerDefaults.colors(
+                            containerColor = Console.Paper2,
+                            titleContentColor = Console.Ink,
+                            headlineContentColor = Console.Ink,
+                            weekdayContentColor = Console.Muted,
+                            subheadContentColor = Console.Muted,
+                            yearContentColor = Console.Muted,
+                            currentYearContentColor = Console.Cool,
+                            selectedYearContentColor = Console.AccentInk,
+                            selectedYearContainerColor = Console.Accent,
+                            dayContentColor = Console.Ink2,
+                            selectedDayContentColor = Console.AccentInk,
+                            selectedDayContainerColor = Console.Accent,
+                            todayContentColor = Console.Cool,
+                            todayDateBorderColor = Console.Cool,
+                            dividerColor = Console.Rule,
+                        ),
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showDatePicker = false
+                                datePickerState.selectedDateMillis?.let { viewModel.selectCustomDateFromUtcMillis(it) }
+                            }) {
+                                Text("Select", color = Console.Accent, fontWeight = FontWeight.Medium)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDatePicker = false }) {
+                                Text("Cancel", color = Console.Muted)
+                            }
+                        },
+                    ) {
+                        DatePicker(state = datePickerState)
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel", color = Console.Muted)
+
+                DashboardScaffold(
+                    uiState = uiState,
+                    selectedRange = selectedRange,
+                    searchQuery = searchQuery,
+                    isSearchActive = isSearchActive,
+                    onSearchActiveChange = {
+                        isSearchActive = it
+                        if (!it) viewModel.onSearchQueryChanged("")
+                    },
+                    onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                    onOpenDatePicker = { showDatePicker = true },
+                    onRefresh = { viewModel.loadDataForSelectedRange(showLoadingIndicator = true) },
+                    onSelectToday = viewModel::selectToday,
+                    onSelectYesterday = viewModel::selectYesterday,
+                    onSelectThisWeek = viewModel::selectThisWeek,
+                    onSelectThisMonth = viewModel::selectThisMonth,
+                    currentMonthName = viewModel.currentMonthName,
+                    onOpenTimeline = { showActivityDetail = true },
+                    onSelectApp = { selectedAppForDetail = it },
+                    onLaunchApp = viewModel::launchApp,
+                    onToggleFreeze = viewModel::toggleAppFreeze,
+                    onRequestUsageAccess = viewModel::requestUsageAccess,
+                    onRetry = { viewModel.loadDataForSelectedRange(showLoadingIndicator = true) },
+                    snackbarHostState = snackbarHostState,
+                    listState = dashboardListState,
+                    modifier = modifier,
+                )
+            }
+
+            Destination.Timeline -> {
+                val successData = uiState as? UiState.Success
+                if (successData != null) {
+                    ActivityTimelineScreen(
+                        rangeLabel = selectedRange.label,
+                        hourlyBuckets = successData.data.hourlyBuckets,
+                        isRootActive = successData.data.isRootActive,
+                        onBack = { showActivityDetail = false },
+                        onLaunchApp = viewModel::launchApp,
+                        onToggleFreeze = viewModel::toggleAppFreeze,
+                    )
                 }
-            },
-        ) {
-            DatePicker(state = datePickerState)
+            }
+
+            Destination.AppDetail -> {
+                val successData = uiState as? UiState.Success
+                val app = selectedAppForDetail
+                if (successData != null && app != null) {
+                    AppDetailScreen(
+                        appInfo = app,
+                        rangeLabel = selectedRange.label,
+                        hourlyBuckets = successData.data.hourlyBuckets,
+                        onBack = { selectedAppForDetail = null },
+                        onLaunchApp = viewModel::launchApp,
+                        onToggleFreeze = { pkg, freeze ->
+                            viewModel.toggleAppFreeze(pkg, freeze)
+                            selectedAppForDetail = selectedAppForDetail?.copy(isSuspended = freeze)
+                        },
+                        isRootActive = successData.data.isRootActive,
+                    )
+                }
+            }
         }
     }
+}
 
+private enum class Destination { Dashboard, Timeline, AppDetail }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DashboardScaffold(
+    uiState: UiState,
+    selectedRange: DashboardRange,
+    searchQuery: String,
+    isSearchActive: Boolean,
+    onSearchActiveChange: (Boolean) -> Unit,
+    onSearchQueryChanged: (String) -> Unit,
+    onOpenDatePicker: () -> Unit,
+    onRefresh: () -> Unit,
+    onSelectToday: () -> Unit,
+    onSelectYesterday: () -> Unit,
+    onSelectThisWeek: () -> Unit,
+    onSelectThisMonth: () -> Unit,
+    currentMonthName: String,
+    onOpenTimeline: () -> Unit,
+    onSelectApp: (AppUsageInfo) -> Unit,
+    onLaunchApp: (String) -> Unit,
+    onToggleFreeze: (String, Boolean) -> Unit,
+    onRequestUsageAccess: () -> Unit,
+    onRetry: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Console.Paper,
@@ -165,57 +253,72 @@ fun MainDashboardScreen(
                     .fillMaxWidth()
                     .background(Console.Paper)
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
-                if (isSearchActive) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextField(
-                            value = searchQuery,
-                            onValueChange = viewModel::onSearchQueryChanged,
-                            placeholder = { Text("Filter apps", color = Console.Muted) },
-                            singleLine = true,
-                            colors = consoleFieldColors(),
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = {
-                            isSearchActive = false
-                            viewModel.onSearchQueryChanged("")
-                        }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close search", tint = Console.Muted)
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                text = "FrostTime",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = Console.Ink,
-                            )
-                            Text(
-                                text = selectedRange.label,
-                                style = MeasuredStyle.copy(fontSize = 12.sp),
-                                color = Console.Muted,
-                            )
+                AnimatedContent(
+                    targetState = isSearchActive,
+                    transitionSpec = {
+                        fadeIn(tween(ConsoleMotion.VALUE_MS)) togetherWith fadeOut(tween(ConsoleMotion.VALUE_MS))
+                    },
+                    label = "searchSwap",
+                ) { searching ->
+                    if (searching) {
+                        // Focusing on entry: the reader tapped the magnifier to type, so
+                        // making them tap the field again is a wasted step. The keyboard
+                        // request must wait one frame for the field to exist.
+                        val focusRequester = remember { FocusRequester() }
+                        LaunchedEffect(Unit) {
+                            focusRequester.requestFocus()
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { showDatePicker = true }) {
-                                Icon(
-                                    Icons.Rounded.CalendarMonth,
-                                    contentDescription = "Pick a date",
-                                    tint = if (selectedRange.type == RangeType.CUSTOM) Console.Accent else Console.Muted,
+                            TextField(
+                                value = searchQuery,
+                                onValueChange = onSearchQueryChanged,
+                                placeholder = { Text("Filter apps", color = Console.Muted) },
+                                singleLine = true,
+                                colors = consoleFieldColors(),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(focusRequester),
+                            )
+                            IconButton(onClick = { onSearchActiveChange(false) }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close search", tint = Console.Muted)
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(
+                                    text = "FrostTime",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Console.Ink,
+                                )
+                                Text(
+                                    text = selectedRange.label,
+                                    style = MeasuredStyle.copy(fontSize = 12.sp),
+                                    color = Console.Muted,
                                 )
                             }
-                            IconButton(onClick = { isSearchActive = true }) {
-                                Icon(Icons.Rounded.Search, contentDescription = "Search apps", tint = Console.Muted)
-                            }
-                            IconButton(onClick = { viewModel.loadDataForSelectedRange(showLoadingIndicator = true) }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = Console.Muted)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = onOpenDatePicker) {
+                                    Icon(
+                                        Icons.Rounded.CalendarMonth,
+                                        contentDescription = "Pick a date",
+                                        tint = if (selectedRange.type == RangeType.CUSTOM) Console.Accent else Console.Muted,
+                                    )
+                                }
+                                IconButton(onClick = { onSearchActiveChange(true) }) {
+                                    Icon(Icons.Rounded.Search, contentDescription = "Search apps", tint = Console.Muted)
+                                }
+                                IconButton(onClick = onRefresh) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = Console.Muted)
+                                }
                             }
                         }
                     }
@@ -225,12 +328,12 @@ fun MainDashboardScreen(
 
                 RangeFilterRow(
                     selectedRange = selectedRange,
-                    currentMonthName = viewModel.currentMonthName,
-                    onSelectToday = viewModel::selectToday,
-                    onSelectYesterday = viewModel::selectYesterday,
-                    onSelectThisWeek = viewModel::selectThisWeek,
-                    onSelectThisMonth = viewModel::selectThisMonth,
-                    onOpenCalendar = { showDatePicker = true },
+                    currentMonthName = currentMonthName,
+                    onSelectToday = onSelectToday,
+                    onSelectYesterday = onSelectYesterday,
+                    onSelectThisWeek = onSelectThisWeek,
+                    onSelectThisMonth = onSelectThisMonth,
+                    onOpenCalendar = onOpenDatePicker,
                 )
             }
         },
@@ -241,168 +344,27 @@ fun MainDashboardScreen(
                 .padding(innerPadding),
         ) {
             when (val state = uiState) {
-                is UiState.Loading -> {
-                    // Skeleton in the shape of the record, not a spinner in the middle.
-                    LoadingSkeleton()
-                }
+                is UiState.Loading -> LoadingSkeleton()
 
-                is UiState.NeedsUsageAccess -> {
-                    UsageAccessScreen(
-                        onOpenSettings = { viewModel.requestUsageAccess() },
-                        onGrantRoot = { viewModel.loadDataForSelectedRange(showLoadingIndicator = true) },
-                    )
-                }
+                is UiState.NeedsUsageAccess -> UsageAccessScreen(
+                    onOpenSettings = onRequestUsageAccess,
+                    onGrantRoot = onRetry,
+                )
 
-                is UiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = "Could not read the record",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Console.Ink,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = state.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Console.Muted,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        AccentButton("Try again") {
-                            viewModel.loadDataForSelectedRange(showLoadingIndicator = true)
-                        }
-                    }
-                }
+                is UiState.Error -> ErrorState(state.message, onRetry)
 
                 is UiState.Success -> {
                     val data = state.data
-                    val filteredApps = remember(data.appList, searchQuery) {
-                        if (searchQuery.isBlank()) data.appList
-                        else data.appList.filter {
-                            it.appName.contains(searchQuery, ignoreCase = true) ||
-                                it.packageName.contains(searchQuery, ignoreCase = true)
-                        }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(1.dp),
-                    ) {
-                        item {
-                            Column(Modifier.padding(top = 6.dp, bottom = 4.dp)) {
-                                HourRecord(
-                                    totalScreenTimeMs = data.totalScreenTimeMs,
-                                    hourlyBuckets = data.hourlyBuckets,
-                                    rangeTitle = selectedRange.label,
-                                )
-                            }
-                        }
-
-                        item { PanelGap() }
-
-                        item {
-                            ConsolePanel {
-                                BentoStatsRow(
-                                    unlockCount = data.unlockCount,
-                                    sessionCount = data.sessionCount,
-                                    isRootActive = data.isRootActive,
-                                )
-                            }
-                        }
-
-                        // The record above already carries the day's shape and its peak, so this
-                        // is one row of navigation rather than a second copy of the same chart.
-                        if (data.hourlyBuckets.isNotEmpty()) {
-                            item {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showActivityDetail = true }
-                                        .padding(vertical = 14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = "Hour by hour",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Console.Ink,
-                                        )
-                                        Icon(
-                                            Icons.Rounded.ChevronRight,
-                                            contentDescription = "Open timeline",
-                                            tint = Console.Muted,
-                                            modifier = Modifier
-                                                .padding(start = 2.dp)
-                                                .size(16.dp),
-                                        )
-                                    }
-                                    Text(
-                                        text = "Every app, every hour",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Console.Muted,
-                                    )
-                                }
-                            }
-                        }
-
-                        item {
-                            Column(Modifier.padding(top = 26.dp)) {
-                                Hairline()
-                                Spacer(Modifier.height(16.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom,
-                                ) {
-                                    Text(
-                                        text = "Apps by time",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Console.Ink,
-                                    )
-                                    Text(
-                                        text = "${filteredApps.size} apps",
-                                        style = MeasuredStyle.copy(fontSize = 12.sp),
-                                        color = Console.Muted,
-                                    )
-                                }
-                                Spacer(Modifier.height(6.dp))
-                            }
-                        }
-
-                        // One panel, seams between rows: a table, not a stack of cards.
-                        itemsIndexed(filteredApps, key = { _, it -> it.packageName }) { index, appItem ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(if (index == filteredApps.lastIndex) Modifier else Modifier),
-                            ) {
-                                AppUsageRow(
-                                    item = appItem,
-                                    index = index,
-                                    isRootActive = data.isRootActive,
-                                    onAppClick = { selectedAppForDetail = it },
-                                    onLaunchApp = viewModel::launchApp,
-                                    onToggleFreeze = viewModel::toggleAppFreeze,
-                                )
-                                if (index != filteredApps.lastIndex) Hairline()
-                            }
-                        }
-
-                        item {
-                            Spacer(Modifier.height(32.dp))
-                        }
-                    }
+                    DashboardContent(
+                        data = data,
+                        searchQuery = searchQuery,
+                        selectedRange = selectedRange,
+                        onOpenTimeline = onOpenTimeline,
+                        onSelectApp = onSelectApp,
+                        onLaunchApp = onLaunchApp,
+                        onToggleFreeze = onToggleFreeze,
+                        listState = listState,
+                    )
                 }
             }
         }
@@ -410,17 +372,456 @@ fun MainDashboardScreen(
 }
 
 @Composable
-private fun PanelGap() = Spacer(Modifier.height(14.dp))
+private fun DashboardContent(
+    data: com.frost.time.data.UsageDashboardData,
+    searchQuery: String,
+    selectedRange: DashboardRange,
+    onOpenTimeline: () -> Unit,
+    onSelectApp: (AppUsageInfo) -> Unit,
+    onLaunchApp: (String) -> Unit,
+    onToggleFreeze: (String, Boolean) -> Unit,
+    listState: LazyListState,
+) {
+    val filteredApps = remember(data.appList, searchQuery) {
+        if (searchQuery.isBlank()) data.appList
+        else data.appList.filter {
+            it.appName.contains(searchQuery, ignoreCase = true) ||
+                it.packageName.contains(searchQuery, ignoreCase = true)
+        }
+    }
+    // While filtering, the record sections are noise between the field and the answers:
+    // the reader typed to find an app, so the apps come first.
+    val isFiltering = searchQuery.isNotBlank()
 
-/** One primary control: amber fill, dark ink, 6px corner. */
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        if (!isFiltering) {
+            item {
+                HeroReading(
+                    totalScreenTimeMs = data.totalScreenTimeMs,
+                    hourlyBuckets = data.hourlyBuckets,
+                    rangeTitle = selectedRange.label,
+                    rangeKey = selectedRange.startTime,
+                )
+            }
+
+            // The day's shape: the wellbeing reading, above the raw counts.
+            data.insights?.let { insights ->
+                item {
+                    Column(Modifier.padding(top = 18.dp)) {
+                        Hairline()
+                        Spacer(Modifier.height(16.dp))
+                        DayShapeSection(insights = insights)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+
+            // Verification strip: what the device counted, and how the app got it.
+            item {
+                Column(Modifier.padding(top = 18.dp)) {
+                    Hairline()
+                    Spacer(Modifier.height(14.dp))
+                    EngineStrip(
+                        unlockCount = data.unlockCount,
+                        // The merged count, so this matches the wellbeing section above; the raw
+                        // resume count would include every hop through the launcher.
+                        sessionCount = data.insights?.sessionCount ?: data.sessionCount,
+                        isRootActive = data.isRootActive,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Hairline()
+                }
+            }
+
+            // The record above already carries the day's shape and its peak, so this
+            // is one row of navigation rather than a second copy of the same chart.
+            if (data.hourlyBuckets.isNotEmpty()) {
+                item {
+                    NavRow(
+                        title = "Hour by hour",
+                        subtitle = "Every app, every hour",
+                        onClick = onOpenTimeline,
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(Modifier.padding(top = if (isFiltering) 6.dp else 26.dp)) {
+                if (!isFiltering) Hairline()
+                if (!isFiltering) Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = if (isFiltering) "Matching apps" else "Apps by time",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = Console.Ink,
+                    )
+                    Text(
+                        text = if (filteredApps.size == 1) "1 app" else "${filteredApps.size} apps",
+                        style = MeasuredStyle.copy(fontSize = 12.sp),
+                        color = Console.Muted,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+
+        if (filteredApps.isEmpty()) {
+            item {
+                EmptyApps(query = searchQuery, isLiveRange = selectedRange.isLive)
+            }
+        } else {
+            // One panel, seams between rows: a table, not a stack of cards.
+            itemsIndexed(filteredApps, key = { _, it -> it.packageName }) { index, appItem ->
+                Column(Modifier.fillMaxWidth()) {
+                    AppUsageRow(
+                        item = appItem,
+                        index = index,
+                        isRootActive = data.isRootActive,
+                        onAppClick = onSelectApp,
+                        onLaunchApp = onLaunchApp,
+                        onToggleFreeze = onToggleFreeze,
+                    )
+                    if (index != filteredApps.lastIndex) Hairline()
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(32.dp)) }
+    }
+}
+
+/**
+ * The page's one loud thing: the total, then the band that shows how it was spent.
+ * A soft amber wash behind the reading is the only gradient on the screen — it marks the
+ * hero without adding a card, and is faint enough to read as paper rather than gloss.
+ */
+@Composable
+private fun HeroReading(
+    totalScreenTimeMs: Long,
+    hourlyBuckets: List<com.frost.time.data.HourlyUsage>,
+    rangeTitle: String,
+    rangeKey: Long,
+) {
+    val peakBucket = remember(hourlyBuckets) { hourlyBuckets.maxByOrNull { it.durationMs } }
+    // An empty day still has 24 buckets, all zero, so maxByOrNull hands back hour 0. It is
+    // not a peak: highlighting it would draw an amber column and print "12 am" on a day
+    // where nothing was measured.
+    val peakHour = if ((peakBucket?.durationMs ?: 0L) > 0) peakBucket!!.hour else -1
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+    ) {
+        PanelLabel("screen time, ${rangeTitle.lowercase()}")
+
+        Spacer(Modifier.height(6.dp))
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(ConsoleShape.hero)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Console.Accent.copy(alpha = 0.055f), Console.Paper),
+                    ),
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            HourRecordBody(
+                totalScreenTimeMs = totalScreenTimeMs,
+                hourlyBuckets = hourlyBuckets,
+                rangeTitle = rangeTitle,
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        HourBand(
+            hourDurations = hourlyBuckets.toHourDurations(),
+            highlightHour = peakHour,
+            animateKey = rangeKey,
+        )
+
+        Spacer(Modifier.height(8.dp))
+        HourAxis()
+
+        Spacer(Modifier.height(16.dp))
+        Hairline()
+        Spacer(Modifier.height(14.dp))
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            RecordFact(
+                label = "Busiest hour",
+                value = if (peakHour >= 0) formatHour(peakHour) else "none",
+                // Amber marks a reading. On an empty day there is no reading, so the
+                // fallback stays muted instead of looking like a value.
+                accent = peakHour >= 0,
+                modifier = Modifier.weight(1f),
+            )
+            RecordFact(
+                label = "Peak",
+                value = if ((peakBucket?.durationMs ?: 0L) > 0) formatMinutes(peakBucket!!.durationMs) else "none",
+                modifier = Modifier.weight(1f),
+            )
+            RecordFact(
+                label = "Hours in use",
+                value = hourlyBuckets.count { it.durationMs > 0 }.let { "$it/24" },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HourRecordBody(
+    totalScreenTimeMs: Long,
+    hourlyBuckets: List<com.frost.time.data.HourlyUsage>,
+    rangeTitle: String,
+) {
+    val hours = java.util.concurrent.TimeUnit.MILLISECONDS.toHours(totalScreenTimeMs)
+    val minutes = java.util.concurrent.TimeUnit.MILLISECONDS.toMinutes(totalScreenTimeMs) % 60
+    val activeHours = hourlyBuckets.count { it.durationMs > 0 }
+    val display by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(ConsoleMotion.CHART_MS),
+        label = "heroFade",
+    )
+
+    Column {
+        MeasuredText(
+            value = formatHoursMinutes(hours, minutes),
+            size = 76,
+            lineHeight = 76,
+            letterSpacing = -0.055f,
+            modifier = Modifier.alpha(display),
+        )
+        // One sentence of orientation, not a repeat of the facts row below. It says how
+        // spread the day was, which is the thing a total alone cannot.
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = when {
+                totalScreenTimeMs == 0L -> "Nothing measured for ${rangeTitle.lowercase()}."
+                activeHours <= 1 -> "All of it inside a single hour."
+                activeHours >= 12 -> "Spread thin across $activeHours hours of the day."
+                else -> "Gathered into $activeHours of the day's 24 hours."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = Console.Muted,
+            modifier = Modifier.alpha(display),
+        )
+    }
+}
+
+@Composable
+private fun RecordFact(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+) {
+    Column(modifier = modifier) {
+        PanelLabel(label)
+        Spacer(Modifier.height(3.dp))
+        MeasuredText(
+            value = value,
+            size = 13,
+            color = if (accent) Console.Accent else Console.Ink2,
+        )
+    }
+}
+
+@Composable
+private fun EngineStrip(
+    unlockCount: Int,
+    sessionCount: Int,
+    isRootActive: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EngineStat("$unlockCount", "Unlocks", Modifier.weight(1f))
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(34.dp)
+                .background(Console.Rule),
+        )
+        EngineStat("$sessionCount", "Sittings", Modifier.weight(1f).padding(start = 16.dp))
+        Spacer(Modifier.width(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .background(if (isRootActive) Console.Ok else Console.Muted, RoundedCornerShape(3.dp)),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (isRootActive) "root" else "no root",
+                style = MaterialTheme.typography.labelSmall,
+                color = Console.Muted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EngineStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = value,
+            style = MeasuredStyle.copy(fontSize = 26.sp, lineHeight = 28.sp),
+            color = Console.Ink,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Console.Muted,
+        )
+    }
+}
+
+/** A row that opens another screen: pressed feedback, a chevron, no card. */
+@Composable
+private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val alpha by animateFloatAsState(
+        targetValue = if (pressed) 0.62f else 1f,
+        animationSpec = tween(ConsoleMotion.PRESS_MS),
+        label = "navPress",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(alpha)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = Console.Ink,
+            )
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = Console.Muted,
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .size(16.dp),
+            )
+        }
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = Console.Muted,
+        )
+    }
+}
+
+@Composable
+private fun EmptyApps(query: String, isLiveRange: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = when {
+                query.isNotBlank() -> "No app matches “$query”"
+                // A past day cannot fill in later, so "yet" would be a promise the record
+                // will not keep; only the live range can still gain time.
+                isLiveRange -> "Nothing measured yet"
+                else -> "Nothing measured"
+            },
+            style = MaterialTheme.typography.titleSmall,
+            color = Console.Ink2,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (query.isNotBlank()) {
+                "Try a shorter search, or clear the filter to see every app."
+            } else if (isLiveRange) {
+                "Use your phone for a little while, then refresh. FrostTime reads the record; it does not watch."
+            } else {
+                "No screen time was recorded for this range. FrostTime reads the record; it does not watch."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = Console.Muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+    }
+}
+
+@Composable
+private fun ErrorState(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "Could not read the record",
+            style = MaterialTheme.typography.titleMedium,
+            color = Console.Ink,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Console.Muted,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(18.dp))
+        AccentButton("Try again", onClick = onRetry)
+    }
+}
+
+/**
+ * One primary control: amber fill, dark ink, 6px corner. Pressing dips the control slightly
+ * and dims it, so a tap is acknowledged at the point of contact rather than on the next
+ * screen.
+ */
 @Composable
 fun AccentButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = tween(ConsoleMotion.PRESS_MS),
+        label = "accentPress",
+    )
     Text(
         text = text,
         modifier = modifier
+            .heightIn(min = 44.dp)
+            .scale(scale)
             .background(Console.Accent, ConsoleShape.control)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .clip(ConsoleShape.control)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         style = MaterialTheme.typography.labelLarge,
         color = Console.AccentInk,
         fontWeight = FontWeight.Medium,
@@ -430,13 +831,23 @@ fun AccentButton(text: String, modifier: Modifier = Modifier, onClick: () -> Uni
 
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = tween(ConsoleMotion.PRESS_MS),
+        label = "ghostPress",
+    )
     Text(
         text = text,
         modifier = modifier
+            .heightIn(min = 44.dp)
+            .scale(scale)
             .background(Console.Paper2, ConsoleShape.control)
             .border(1.dp, Console.Rule2, ConsoleShape.control)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .clip(ConsoleShape.control)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         style = MaterialTheme.typography.labelLarge,
         color = Console.Ink,
         textAlign = TextAlign.Center,
@@ -455,25 +866,28 @@ private fun consoleFieldColors() = TextFieldDefaults.colors(
     cursorColor = Console.Accent,
 )
 
-/**
- * Loading state in the shape of what is coming: a reading, a tick row, a couple of lines.
- */
+/** Loading in the shape of what is coming: a reading, a band, a couple of lines. */
 @Composable
 private fun LoadingSkeleton() {
+    val pulse by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(700),
+        label = "skeletonPulse",
+    )
     Column(
         Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        SkeletonBar(96.dp, 0.42f)
-        SkeletonBar(56.dp, 1f)
-        SkeletonBar(14.dp, 0.8f)
+        SkeletonBar(14.dp, 0.30f)
+        SkeletonBar(58.dp, 0.52f)
+        SkeletonBar(96.dp, 1f)
         Spacer(Modifier.height(4.dp))
-        ConsolePanel {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(4) { SkeletonBar(14.dp, 0.9f - it * 0.12f) }
-            }
+        SkeletonBar(12.dp, 0.7f)
+        Spacer(Modifier.height(8.dp))
+        repeat(3) { i ->
+            SkeletonBar(14.dp, 0.9f - i * 0.12f)
         }
     }
 }
@@ -506,39 +920,15 @@ private fun RangeFilterRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RangeChip("Today", selectedRange.type == RangeType.TODAY, onSelectToday)
-        RangeChip("Yesterday", selectedRange.type == RangeType.YESTERDAY, onSelectYesterday)
-        RangeChip("This week", selectedRange.type == RangeType.THIS_WEEK, onSelectThisWeek)
-        RangeChip(currentMonthName, selectedRange.type == RangeType.THIS_MONTH, onSelectThisMonth)
+        SelectableChip("Today", selectedRange.type == RangeType.TODAY, onSelectToday)
+        SelectableChip("Yesterday", selectedRange.type == RangeType.YESTERDAY, onSelectYesterday)
+        SelectableChip("This week", selectedRange.type == RangeType.THIS_WEEK, onSelectThisWeek)
+        SelectableChip(currentMonthName, selectedRange.type == RangeType.THIS_MONTH, onSelectThisMonth)
 
         if (selectedRange.type == RangeType.CUSTOM) {
-            RangeChip(selectedRange.label, true, onOpenCalendar)
+            SelectableChip(selectedRange.label, true, onOpenCalendar)
         }
     }
-}
-
-/** A chip carries state only: selected is amber, the rest are a hairline on the panel step. */
-@Composable
-private fun RangeChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = text,
-        modifier = Modifier
-            .background(
-                if (selected) Console.Accent else Console.Paper2,
-                ConsoleShape.chip,
-            )
-            .border(
-                1.dp,
-                if (selected) Console.Accent else Console.Rule,
-                ConsoleShape.chip,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        style = MaterialTheme.typography.labelMedium,
-        color = if (selected) Console.AccentInk else Console.Ink2,
-        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        maxLines = 1,
-    )
 }
 
 @Composable
@@ -571,8 +961,34 @@ private fun UsageAccessScreen(
         )
         Spacer(Modifier.height(22.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AccentButton("Open settings") { onOpenSettings() }
-            GhostButton("Grant with root") { onGrantRoot() }
+            AccentButton("Open settings", onClick = onOpenSettings)
+            GhostButton("Grant with root", onClick = onGrantRoot)
         }
     }
+}
+
+private fun localDateToUtcMidnight(localMillis: Long): Long {
+    val localCal = Calendar.getInstance().apply { timeInMillis = localMillis }
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(
+            localCal.get(Calendar.YEAR),
+            localCal.get(Calendar.MONTH),
+            localCal.get(Calendar.DAY_OF_MONTH),
+            0, 0, 0,
+        )
+    }.timeInMillis
+}
+
+private fun utcEndOfToday(): Long {
+    val today = Calendar.getInstance()
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(
+            today.get(Calendar.YEAR),
+            today.get(Calendar.MONTH),
+            today.get(Calendar.DAY_OF_MONTH),
+            23, 59, 59,
+        )
+    }.timeInMillis
 }

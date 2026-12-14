@@ -1,14 +1,23 @@
 package com.frost.time.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -19,12 +28,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.frost.time.ui.theme.Console
+import com.frost.time.ui.theme.ConsoleMotion
 import com.frost.time.ui.theme.ConsoleShape
 import com.frost.time.ui.theme.MeasuredStyle
 
 /**
  * A hairline panel: one surface step up from the ground, a 1px rule, 10px radius, no shadow.
  * Panels that sit together share a seam instead of stacking as floating cards.
+ *
+ * Panels accept a caller modifier at the root so a screen owns its own spacing, and the
+ * padding defaults to 16dp but is overridable without a second wrapper.
  */
 @Composable
 fun ConsolePanel(
@@ -65,6 +78,7 @@ fun MeasuredText(
     color: Color = Console.Ink,
     lineHeight: Int = (size * 1.02f).toInt(),
     letterSpacing: Float = -0.06f,
+    maxLines: Int = 1,
 ) {
     val base = MeasuredStyle.copy(
         fontSize = size.sp,
@@ -76,7 +90,7 @@ fun MeasuredText(
         modifier = modifier,
         style = base,
         color = color,
-        maxLines = 1,
+        maxLines = maxLines,
     )
 }
 
@@ -123,6 +137,65 @@ fun StateChip(text: String, tint: Color, modifier: Modifier = Modifier) {
         color = tint,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * A selectable chip that carries state. Unlike the passive [StateChip], this one responds
+ * to touch: it dips slightly on press and marks itself selected for TalkBack. The 36dp
+ * minimum keeps it inside the 40dp-thumb target after the caller's padding.
+ */
+@Composable
+fun SelectableChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Console.Accent,
+    used: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = tween(ConsoleMotion.PRESS_MS),
+        label = "chipPress",
+    )
+
+    Text(
+        text = text,
+        modifier = modifier
+            .heightIn(min = 32.dp)
+            .scale(scale)
+            .background(
+                when {
+                    selected -> tint
+                    used -> Console.CoolSoft
+                    else -> Console.Paper2
+                },
+                ConsoleShape.chip,
+            )
+            .border(
+                1.dp,
+                when {
+                    selected -> tint
+                    used -> Console.Cool.copy(alpha = 0.4f)
+                    else -> Console.Rule
+                },
+                ConsoleShape.chip,
+            )
+            .clip(ConsoleShape.chip)
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) Console.AccentInk else Console.Ink2,
+        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        maxLines = 1,
     )
 }
 

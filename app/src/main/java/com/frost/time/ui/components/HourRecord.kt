@@ -30,6 +30,8 @@ fun HourRecord(
     val minutes = TimeUnit.MILLISECONDS.toMinutes(totalScreenTimeMs) % 60
     val peakHour = hourlyBuckets.maxByOrNull { it.durationMs }?.hour ?: -1
     val peakMs = hourlyBuckets.maxByOrNull { it.durationMs }?.durationMs ?: 0L
+    // All-zero buckets still return hour 0 from maxByOrNull; that is not a peak.
+    val effectivePeakHour = if (peakMs > 0) peakHour else -1
     val activeHours = hourlyBuckets.count { it.durationMs > 0 }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -49,7 +51,7 @@ fun HourRecord(
 
         HourBand(
             hourDurations = hourlyBuckets.toHourDurations(),
-            highlightHour = peakHour,
+            highlightHour = effectivePeakHour,
         )
 
         Spacer(Modifier.height(8.dp))
@@ -64,8 +66,8 @@ fun HourRecord(
         Row(modifier = Modifier.fillMaxWidth()) {
             RecordFact(
                 label = "Busiest hour",
-                value = if (peakHour >= 0) formatHour(peakHour) else "none",
-                accent = true,
+                value = if (effectivePeakHour >= 0) formatHour(effectivePeakHour) else "none",
+                accent = effectivePeakHour >= 0,
                 modifier = Modifier.weight(1f),
             )
             RecordFact(

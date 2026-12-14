@@ -1,7 +1,7 @@
 # ❄️ FrostTime
 
 > **Bare-Metal, Zero-Drain Screen Time Monitor for Android**  
-> Powered by Jetpack Compose (Material You & MIUIX Aesthetics) · Root optional
+> Powered by Jetpack Compose · Console instrument theme · Root optional
 
 ![Android](https://img.shields.io/badge/Android-8.0%2B-brightgreen.svg)
 ![Root](https://img.shields.io/badge/Root-Magisk%20%7C%20KernelSU%20%7C%20APatch-blue.svg)
@@ -23,20 +23,21 @@ Standard Digital Wellbeing and 3rd-party screen time monitors are notorious reso
 2. **Root is optional (`libsu`)** — the dashboard works on any device with usage access:
    - **Non-root**: grant Usage Access from Settings once; everything except freezing works.
    - **Rooted (Magisk / KernelSU / APatch)**: silent usage-access grant plus app freezing via `pm suspend`.
-3. **Ultra-Modern Visuals**:
-   - Pure OLED Black (`#000000`) canvas.
-   - Squircle frosted cards inspired by **HyperOS / MIUIX** and **Material You**.
-   - 24-hour hourly distribution bar chart with peak activity detection.
-   - Fluid animated progress bars with high-res app icons.
+3. **A console, not a dashboard of cards**:
+   - Graphite OLED canvas with hairline rules and no shadows — the numbers are the interface.
+   - Monospaced, tabular readings for every measurement; amber marks a person's action, cool blue marks the instrument.
+   - 24-hour hourly band with peak detection, shared by the dashboard, timeline, and app detail.
+   - Wellbeing reading in plain words: longest stretch, typical sitting, time between, after-10 pm share, one app's share.
+   - Motion is quiet by design: short ease-out fades, press dips, bars that grow once — nothing loops or bounces.
 
 ---
 
-## 📱 Screenshots & UI Highlights
+## 📱 Screens & UI Highlights
 
-- **Hero Screen Time Display**: Prominent bold time metrics (`4h 12m`) with zero-drain engine status indicator.
-- **Hourly Activity Breakdown**: 24-column bar chart illustrating usage patterns across morning, afternoon, evening, and night.
-- **App Breakdown**: Real-time app usage with percentages and duration.
-- **Quick Action Menu**: Launch apps or freeze them using root (`pm suspend`) to stop distractions instantly.
+- **Dashboard**: hero screen-time reading, the day's hourly band, facts row (busiest hour, peak, hours in use), the shape of the day, unlocks/sittings strip, apps by time.
+- **Hour by hour**: tap any of the 24 columns to read that hour's screen time, unlocks, and apps — with "The screen was off" when an hour is empty.
+- **App record**: an app's day, hour by hour, with opens and a freeze control when root is present.
+- **Search**: filters apps in place, results directly under the field; ranges cover Today, Yesterday, This week, the month, and any past date.
 
 ---
 

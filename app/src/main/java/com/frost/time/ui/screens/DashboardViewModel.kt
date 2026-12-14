@@ -57,8 +57,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onPause() = stopForegroundTicker()
 
-    private fun isLiveRange(range: DashboardRange) =
-        range.isToday || range.type == RangeType.THIS_WEEK || range.type == RangeType.THIS_MONTH
+    // The rule lives on DashboardRange so the screen's copy and the ticker cannot drift.
+    private fun isLiveRange(range: DashboardRange) = range.isLive
 
     private fun startForegroundTicker() {
         stopForegroundTicker()

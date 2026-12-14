@@ -5,15 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Launch
@@ -27,13 +28,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.frost.time.data.AppUsageInfo
 import com.frost.time.data.HourlyUsage
 import com.frost.time.ui.components.*
 import com.frost.time.ui.theme.Console
+import com.frost.time.ui.theme.ConsoleMotion
 import com.frost.time.ui.theme.ConsoleShape
 import com.frost.time.ui.theme.MeasuredStyle
 import java.util.concurrent.TimeUnit
@@ -46,6 +47,7 @@ fun AppDetailScreen(
     onBack: () -> Unit,
     onLaunchApp: (String) -> Unit,
     onToggleFreeze: (String, Boolean) -> Unit,
+    isRootActive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     BackHandler { onBack() }
@@ -65,7 +67,9 @@ fun AppDetailScreen(
         if (maxVal > 0) appHourlyUsage.indexOf(maxVal) else -1
     }
     val initialHour = if (peakHour >= 0) peakHour else 12
-    var selectedHour by remember { mutableIntStateOf(initialHour) }
+    // Keyed on the app, so the hour the reader picked survives the dashboard's 10-second
+    // refresh; opening a different app starts at that app's own peak.
+    var selectedHour by remember(appInfo.packageName) { mutableIntStateOf(initialHour) }
     val selectedHourDuration = appHourlyUsage.getOrElse(selectedHour) { 0L }
     val activeHours = remember(appHourlyUsage) { appHourlyUsage.count { it > 0 } }
     val avgPerActiveHour = remember(appInfo.durationMs, activeHours) {
@@ -89,13 +93,13 @@ fun AppDetailScreen(
                 // The app's own icon: the fastest way to confirm which app this record is.
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(30.dp)
                         .background(Console.Paper3, MarkShape)
                         .border(1.dp, Console.Rule, MarkShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (heroIcon != null) {
-                        Image(heroIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Image(heroIcon, contentDescription = null, modifier = Modifier.size(22.dp))
                     } else {
                         Text(
                             text = appInfo.appName.take(1).lowercase(),
@@ -140,9 +144,13 @@ fun AppDetailScreen(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    // Without root, freezing cannot work — offering it would just produce
+                    // an error snackbar, so the open button takes the full width instead.
                     AccentButton("Open app", Modifier.weight(1f)) { onLaunchApp(appInfo.packageName) }
-                    GhostButton(if (appInfo.isSuspended) "Unfreeze" else "Freeze", Modifier.weight(1f)) {
-                        onToggleFreeze(appInfo.packageName, !appInfo.isSuspended)
+                    if (isRootActive) {
+                        GhostButton(if (appInfo.isSuspended) "Unfreeze" else "Freeze", Modifier.weight(1f)) {
+                            onToggleFreeze(appInfo.packageName, !appInfo.isSuspended)
+                        }
                     }
                 }
             }
@@ -179,11 +187,24 @@ fun AppDetailScreen(
             // The same band the dashboard draws, for this one app. The chosen hour is amber.
             item {
                 ConsolePanel(modifier = Modifier.padding(vertical = 14.dp)) {
-                    PanelLabel("Use in each hour")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PanelLabel("Use in each hour")
+                        MeasuredText(
+                            value = formatHour(selectedHour),
+                            size = 13,
+                            color = Console.Accent,
+                        )
+                    }
                     Spacer(Modifier.height(14.dp))
                     HourBand(
                         hourDurations = appHourlyUsage,
                         highlightHour = selectedHour,
+                        onHourClick = { selectedHour = it },
+                        highlightNoun = "Selected hour",
                     )
                     Spacer(Modifier.height(8.dp))
                     HourAxis()
@@ -200,39 +221,20 @@ fun AppDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     (0..23).forEach { h ->
-                        val used = appHourlyUsage[h] > 0
-                        val selected = h == selectedHour
-                        MeasuredText(
-                            value = formatHour(h),
-                            size = 11,
-                            modifier = Modifier
-                                .background(
-                                    when {
-                                        selected -> Console.Accent
-                                        used -> Console.CoolSoft
-                                        else -> Console.Paper2
-                                    },
-                                    ConsoleShape.chip,
-                                )
-                                .border(
-                                    1.dp,
-                                    when {
-                                        selected -> Console.Accent
-                                        used -> Console.Cool.copy(alpha = 0.4f)
-                                        else -> Console.Rule
-                                    },
-                                    ConsoleShape.chip,
-                                )
-                                .clickable { selectedHour = h }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            color = if (selected) Console.AccentInk else Console.Ink2,
+                        SelectableChip(
+                            text = formatHour(h),
+                            selected = h == selectedHour,
+                            onClick = { selectedHour = h },
+                            used = appHourlyUsage[h] > 0,
                         )
                     }
                 }
             }
 
             item {
-                ConsolePanel {
+                ConsolePanel(
+                    modifier = Modifier.animateContentSize(tween(ConsoleMotion.EXPAND_MS)),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

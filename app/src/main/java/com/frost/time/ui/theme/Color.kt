@@ -80,6 +80,36 @@ object ConsoleShape {
     val panel = RoundedCornerShape(10.dp)
     val control = RoundedCornerShape(6.dp)
     val chip = RoundedCornerShape(4.dp)
+    /** The hero reading's own box: a panel with room, so the number sits in a field. */
+    val hero = RoundedCornerShape(14.dp)
+}
+
+/**
+ * Motion for an instrument: short, damped, and never celebratory.
+ *
+ * A screen-time record is read, not played. Motion here exists only to explain a state
+ * change — that a value updated, that a screen arrived from the right, that a control is
+ * pressable — so durations are deliberately short and easing is stiff rather than bouncy.
+ */
+object ConsoleMotion {
+    /** A tap acknowledgement. Above this, a control feels dead; below, it feels twitchy. */
+    const val PRESS_MS = 90
+
+    /** A value changing in place, such as a refreshed reading. */
+    const val VALUE_MS = 240
+
+    /** A surface expanding or collapsing. */
+    const val EXPAND_MS = 260
+
+    /** A whole screen entering or leaving. Long enough to read direction. */
+    const val SCREEN_MS = 300
+
+    /** The band drawing itself on first load. */
+    const val CHART_MS = 520
+
+    /** The stagger between consecutive list rows settling in. */
+    const val ROW_STAGGER_MS = 28
+    const val ROW_MAX_STAGGER = 8
 }
 
 /** A reading in the measured face: what the device recorded, with its unit. */

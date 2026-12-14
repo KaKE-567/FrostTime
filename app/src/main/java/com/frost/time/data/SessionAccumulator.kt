@@ -3,6 +3,21 @@ package com.frost.time.data
 import java.util.Calendar
 
 /**
+ * One foreground stretch: a package holding the screen from [start] until [end].
+ *
+ * The home launcher is not a person sitting down with their phone; it is the gap between
+ * two apps. Keeping the package lets the insight layer treat a quick hop through the
+ * launcher as continuity rather than a new sitting.
+ */
+internal data class SessionInterval(
+    val packageName: String,
+    val start: Long,
+    val end: Long,
+) {
+    val durationMs: Long get() = end - start
+}
+
+/**
  * Turns UsageEvents into per-app and per-hour foreground time.
  *
  * Kept free of Android types so the arithmetic is unit-testable. The caller feeds
@@ -33,6 +48,13 @@ internal class SessionAccumulator(
     val hourlyDurations = LongArray(24)
     val hourlyAppDurations = Array(24) { mutableMapOf<String, Long>() }
     val hourlyUnlocks = IntArray(24)
+
+    /**
+     * Every foreground stretch, with the package that held it. Raw app-level intervals;
+     * [InsightCalculator.sittingsFrom] is what turns them into the sittings a person
+     * actually experienced, because an app switch is not a new sitting.
+     */
+    val sessionIntervals = mutableListOf<SessionInterval>()
 
     var unlockCount = 0
         private set
@@ -90,7 +112,13 @@ internal class SessionAccumulator(
         val to = minOf(at, queryEnd)
         if (to <= from) return
 
-        appDurations[pkg] = (appDurations[pkg] ?: 0L) + (to - from)
+        val duration = to - from
+        appDurations[pkg] = (appDurations[pkg] ?: 0L) + duration
+
+        // Only stretches inside the range are evidence about the range.
+        if (from >= queryStart && to <= queryEnd) {
+            sessionIntervals.add(SessionInterval(pkg, from, to))
+        }
 
         var cursor = from
         while (cursor < to) {
