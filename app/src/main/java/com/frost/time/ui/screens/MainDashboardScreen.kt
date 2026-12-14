@@ -599,10 +599,14 @@ private fun HeroReading(
                 .clip(ConsoleShape.hero)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Console.Accent.copy(alpha = 0.07f), Console.Paper.copy(alpha = 0.72f)),
+                        colors = listOf(
+                            Console.Accent.copy(alpha = 0.14f),
+                            Console.Glaze.copy(alpha = 0.10f),
+                            Console.Paper2.copy(alpha = 0.42f),
+                        ),
                     ),
                 )
-                .border(1.dp, Console.Glaze.copy(alpha = 0.16f), ConsoleShape.hero),
+                .border(1.dp, Console.Glaze.copy(alpha = 0.20f), ConsoleShape.hero),
         ) {
             // The sheen and the one-time glint: what makes the pane read as glass.
             GlassSurface(

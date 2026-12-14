@@ -29,8 +29,9 @@ import com.frost.time.ui.theme.ConsoleShape
 import kotlinx.coroutines.delay
 
 /**
- * The cold field a screen sits in: opaque paper with three soft auroras drifting behind
- * the content on slow, unequal cycles.
+ * The cold field a screen sits in: a hazy glass wash — a lifted slate base with three
+ * soft auroras and a fine frost grain drifting behind the content — like looking at the
+ * app through frosted glass held at half opacity.
  *
  * This is each screen's background, not a shared layer under all of them — a screen has to
  * be opaque for the back gesture's reveal to read as one screen over another rather than
@@ -74,7 +75,7 @@ fun FrostField(
             val topR = size.width * 1.15f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Console.Accent.copy(alpha = 0.22f), Console.Accent.copy(alpha = 0.05f), Color.Transparent),
+                    colors = listOf(Console.Accent.copy(alpha = 0.30f), Console.Accent.copy(alpha = 0.10f), Color.Transparent),
                     center = Offset(topX, topY),
                     radius = topR,
                 ),
@@ -87,7 +88,7 @@ fun FrostField(
             val mintR = size.width * 0.85f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Console.Cool.copy(alpha = 0.13f), Color.Transparent),
+                    colors = listOf(Console.Cool.copy(alpha = 0.18f), Color.Transparent),
                     center = Offset(mintX, mintY),
                     radius = mintR,
                 ),
@@ -100,13 +101,29 @@ fun FrostField(
             val footR = size.width * 0.95f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Console.Glaze.copy(alpha = 0.07f), Color.Transparent),
+                    colors = listOf(Console.Glaze.copy(alpha = 0.12f), Color.Transparent),
                     center = Offset(footX, footY),
                     radius = footR,
                 ),
                 radius = footR,
                 center = Offset(footX, footY),
             )
+        }
+        // The frost grain: a static scatter of tiny pale specks, the impurity a real
+        // pane of frosted glass has. Drawn per frame but deterministic — a fixed seed,
+        // so the pane looks the same every launch and never shimmers.
+        Canvas(Modifier.fillMaxSize()) {
+            val rnd = java.util.Random(7)   // fixed seed: the same pane every launch
+            repeat(140) {
+                val x = rnd.nextFloat() * size.width
+                val y = rnd.nextFloat() * size.height
+                val r = (0.6f + rnd.nextFloat() * 1.1f).dp.toPx()
+                drawCircle(
+                    color = Console.Glaze.copy(alpha = 0.05f + rnd.nextFloat() * 0.07f),
+                    radius = r,
+                    center = Offset(x, y),
+                )
+            }
         }
         content()
     }

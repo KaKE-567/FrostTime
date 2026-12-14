@@ -21,14 +21,14 @@ import com.frost.time.R
 
 /** Console palette, frost colourway. oklch converted to sRGB. */
 object Console {
-    val Paper = Color(0xFF0C1116)
-    val Paper2 = Color(0xFF141C24)
-    val Paper3 = Color(0xFF070B10)
+    val Paper = Color(0xFF1B2530)
+    val Paper2 = Color(0xFF243040)
+    val Paper3 = Color(0xFF10161E)
     val Ink = Color(0xFFE9F0F6)
     val Ink2 = Color(0xFFC0CDD8)
-    val Muted = Color(0xFF93A3B1)
-    val Rule = Color(0xFF2A3742)
-    val Rule2 = Color(0xFF455663)
+    val Muted = Color(0xFF9FB1BF)
+    val Rule = Color(0xFF3A4A58)
+    val Rule2 = Color(0xFF54677A)
 
     /** A person: the operator, the one primary control, a deviation. */
     val Accent = Color(0xFF9FD8FF)
@@ -49,14 +49,14 @@ object Console {
 
 /**
  * Used where a value was measured by the system rather than written by a person:
- * Space Grotesk — a geometric grotesque with tabular-ish figures, cold and instrument-
- * like without the typewriter feel of the platform mono. The theme's loudest element,
- * and never a label or a control.
+ * Outfit — a clean geometric whose digits read like a clock face, cold and rounded
+ * without the typewriter feel of mono. The theme's loudest element, and never a
+ * label or a control.
  */
 val MeasuredFamily: FontFamily = FontFamily(
-    Font(R.font.space_grotesk_regular, FontWeight.Normal),
-    Font(R.font.space_grotesk_medium, FontWeight.Medium),
-    Font(R.font.space_grotesk_bold, FontWeight.Bold),
+    Font(R.font.outfit_regular, FontWeight.Normal),
+    Font(R.font.outfit_medium, FontWeight.Medium),
+    Font(R.font.outfit_bold, FontWeight.Bold),
 )
 
 val ConsoleType = Typography(
