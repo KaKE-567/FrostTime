@@ -6,8 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Console is a graphite instrument: one colourway, no dynamic wallpaper colour, no light
- * mode. Amber means a person and cool blue means an instrument, so neither can be recoloured
+ * Console is a cold instrument: one colourway, no dynamic wallpaper colour, no light
+ * mode. Ice blue means a person and mint means an instrument, so neither can be recoloured
  * by the wallpaper without the meanings collapsing.
  */
 private val ConsoleScheme = darkColorScheme(
@@ -64,7 +64,8 @@ val statusBad: Color get() = Console.Bad
 
 /**
  * The one accent cycle for app identity. Console allows no third signal, so app marks run
- * a blue and amber alternation at low saturation: cool for most, amber for the app in focus.
+ * a mint and ice-blue alternation at low saturation: mint for most, ice for the app in focus.
  */
 fun appMarkColor(index: Int): Color =
     if (index % 4 == 0) Console.Accent else Console.Cool
+

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -50,7 +49,7 @@ fun AppDetailScreen(
     isRootActive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler { onBack() }
+    // No back handler: the app's stack owns back, so this screen's pop tracks the finger.
     val context = LocalContext.current
     val heroIcon = remember(appInfo.packageName, appInfo.icon) {
         appInfo.icon?.toBitmap(144, 144)?.asImageBitmap()
@@ -76,9 +75,10 @@ fun AppDetailScreen(
         if (activeHours > 0) appInfo.durationMs / activeHours else 0L
     }
 
+    FrostField(modifier) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Console.Paper,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             Row(
                 modifier = Modifier
@@ -211,26 +211,6 @@ fun AppDetailScreen(
                 }
             }
 
-            // Hour picker: the chosen one on amber, hours with use on the cool tint.
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    (0..23).forEach { h ->
-                        SelectableChip(
-                            text = formatHour(h),
-                            selected = h == selectedHour,
-                            onClick = { selectedHour = h },
-                            used = appHourlyUsage[h] > 0,
-                        )
-                    }
-                }
-            }
-
             item {
                 ConsolePanel(
                     modifier = Modifier.animateContentSize(tween(ConsoleMotion.EXPAND_MS)),
@@ -275,6 +255,7 @@ fun AppDetailScreen(
             }
 
             item { Spacer(Modifier.height(24.dp)) }
+            }
         }
     }
 }

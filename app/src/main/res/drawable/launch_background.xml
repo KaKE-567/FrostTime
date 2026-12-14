@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch window: the same paper the app draws on, with the frost field's cold light
+     already in place, so the first frame does not flash a different colour. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/console_paper" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerX="0.35"
+                android:centerY="0.0"
+                android:gradientRadius="0.9"
+                android:startColor="#2E9FD8FF"
+                android:endColor="#009FD8FF" />
+        </shape>
+    </item>
+</layer-list>

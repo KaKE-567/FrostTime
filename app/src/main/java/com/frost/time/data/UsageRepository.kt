@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Process
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +29,7 @@ class UsageRepository(private val context: Context) {
         context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     private val packageManager = context.packageManager
     private val appMetaCache = HashMap<String, AppMeta>()
+
 
     /**
      * Root is an upgrade, not a requirement: it silently grants usage access and enables
@@ -80,6 +83,54 @@ class UsageRepository(private val context: Context) {
             )
         } catch (e: Exception) {
             AppMeta(pkg, null, false)
+        }
+    }
+
+    /**
+     * Resolve every package's name and icon at once.
+     *
+     * A cold start used to walk the list serially, two PackageManager calls per app, and
+     * the dashboard waited for all of them before drawing. PackageManager is a binder
+     * service, so those calls are independent and can overlap; this does the whole set on
+     * a bounded pool and drops the result into the cache the serial path reads.
+     */
+    private fun preloadMeta(packages: Collection<String>) {
+        val missing = packages.filter { it !in appMetaCache }
+        if (missing.isEmpty()) return
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val futures = missing.map { pkg -> pool.submit { metaFor(pkg) } }
+            futures.forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
+        decodeIcons(packages)
+    }
+
+    /**
+     * Decode each icon to the bitmap the rows will draw, once per package. A 96px decode is
+     * a few milliseconds on a cold cache and the list can hold dozens of apps, so doing it
+     * here, off the UI thread, keeps the first frame from decoding while it scrolls.
+     */
+    private fun decodeIcons(packages: Collection<String>) {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+        try {
+            packages.map { pkg ->
+                pool.submit {
+                    AppIconCache.put(
+                        pkg,
+                        try {
+                            appMetaCache[pkg]?.icon?.let { drawable ->
+                                drawable.toBitmap(96, 96).asImageBitmap()
+                            }
+                        } catch (e: Exception) {
+                            null
+                        },
+                    )
+                }
+            }.forEach { it.get() }
+        } finally {
+            pool.shutdown()
         }
     }
 
@@ -171,6 +222,10 @@ class UsageRepository(private val context: Context) {
         val events = collectEvents(startTime, effectiveEnd)
         val system = systemTotals(startTime, effectiveEnd)
         val packages = events.appDurations.keys + system.keys
+
+        // Overlap the metadata lookup with nothing else that touches PackageManager, but
+        // start it before the merge below so the slowest part of a cold start runs first.
+        preloadMeta(packages)
 
         val durations = HashMap<String, Long>(packages.size)
         for (pkg in packages) {

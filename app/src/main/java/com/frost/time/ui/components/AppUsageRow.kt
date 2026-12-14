@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import com.frost.time.data.AppIconCache
 import com.frost.time.data.AppUsageInfo
 import com.frost.time.ui.theme.Console
 import com.frost.time.ui.theme.ConsoleMotion
@@ -75,8 +76,13 @@ fun AppUsageRow(
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
 
+    // The repository decodes icons on its load thread; the row only falls back to decoding
+    // itself when an app appeared after that pass (a newly installed package, say).
     val iconBitmap = remember(item.packageName, item.icon) {
-        item.icon?.toBitmap(96, 96)?.asImageBitmap()
+        AppIconCache.get(item.packageName)
+            ?: item.icon?.toBitmap(96, 96)?.asImageBitmap()?.also {
+                AppIconCache.put(item.packageName, it)
+            }
     }
 
     val interaction = remember { MutableInteractionSource() }

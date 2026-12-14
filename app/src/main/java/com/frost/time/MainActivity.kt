@@ -10,11 +10,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.frost.time.ui.screens.DashboardViewModel
-import com.frost.time.ui.theme.Console
 import com.frost.time.ui.screens.MainDashboardScreen
 import com.frost.time.ui.theme.FrostTimeTheme
 
@@ -41,12 +38,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             FrostTimeTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Console.Paper,
-                ) {
-                    MainDashboardScreen(viewModel = viewModel)
-                }
+                MainDashboardScreen(viewModel = viewModel)
             }
         }
     }

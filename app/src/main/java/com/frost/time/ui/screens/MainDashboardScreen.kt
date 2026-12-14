@@ -1,7 +1,7 @@
 package com.frost.time.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -84,73 +84,14 @@ fun MainDashboardScreen(
         }
     }
 
-    // Navigation is a state, not an early return, so the screen swap can animate. A hard
-    // `return` from inside a composable would tear the old screen out with no transition.
-    val destination = when {
-        selectedAppForDetail != null -> Destination.AppDetail
-        showActivityDetail -> Destination.Timeline
-        else -> Destination.Dashboard
-    }
-
-    AnimatedContent(
-        targetState = destination,
-        transitionSpec = {
-            fadeIn(tween(ConsoleMotion.SCREEN_MS)) togetherWith fadeOut(tween(ConsoleMotion.SCREEN_MS))
-        },
-        label = "screenSwap",
-    ) { dest ->
-        when (dest) {
-            Destination.Dashboard -> {
-                val successData = uiState as? UiState.Success
-                if (showDatePicker) {
-                    val initialUtcMillis = remember(selectedRange.startTime) {
-                        localDateToUtcMidnight(selectedRange.startTime)
-                    }
-                    val maxUtcMillis = remember { utcEndOfToday() }
-                    val datePickerState = rememberDatePickerState(
-                        initialSelectedDateMillis = initialUtcMillis,
-                        selectableDates = object : SelectableDates {
-                            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= maxUtcMillis
-                        },
-                    )
-                    DatePickerDialog(
-                        onDismissRequest = { showDatePicker = false },
-                        colors = DatePickerDefaults.colors(
-                            containerColor = Console.Paper2,
-                            titleContentColor = Console.Ink,
-                            headlineContentColor = Console.Ink,
-                            weekdayContentColor = Console.Muted,
-                            subheadContentColor = Console.Muted,
-                            yearContentColor = Console.Muted,
-                            currentYearContentColor = Console.Cool,
-                            selectedYearContentColor = Console.AccentInk,
-                            selectedYearContainerColor = Console.Accent,
-                            dayContentColor = Console.Ink2,
-                            selectedDayContentColor = Console.AccentInk,
-                            selectedDayContainerColor = Console.Accent,
-                            todayContentColor = Console.Cool,
-                            todayDateBorderColor = Console.Cool,
-                            dividerColor = Console.Rule,
-                        ),
-                        confirmButton = {
-                            TextButton(onClick = {
-                                showDatePicker = false
-                                datePickerState.selectedDateMillis?.let { viewModel.selectCustomDateFromUtcMillis(it) }
-                            }) {
-                                Text("Select", color = Console.Accent, fontWeight = FontWeight.Medium)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showDatePicker = false }) {
-                                Text("Cancel", color = Console.Muted)
-                            }
-                        },
-                    ) {
-                        DatePicker(state = datePickerState)
-                    }
-                }
-
-                DashboardScaffold(
+    // The stack is the navigation: one entry per screen, top last. Back — gesture or
+    // button — is handled once by PredictiveBackStack, which is also what makes the
+    // gesture track the finger. Screens register no handlers of their own.
+    val successData = uiState as? UiState.Success
+    val entries = buildList {
+        add(
+            BackEntry("dashboard") {
+                DashboardDestination(
                     uiState = uiState,
                     selectedRange = selectedRange,
                     searchQuery = searchQuery,
@@ -160,7 +101,10 @@ fun MainDashboardScreen(
                         if (!it) viewModel.onSearchQueryChanged("")
                     },
                     onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                    showDatePicker = showDatePicker,
                     onOpenDatePicker = { showDatePicker = true },
+                    onDismissDatePicker = { showDatePicker = false },
+                    onSelectCustomDate = { viewModel.selectCustomDateFromUtcMillis(it) },
                     onRefresh = { viewModel.loadDataForSelectedRange(showLoadingIndicator = true) },
                     onSelectToday = viewModel::selectToday,
                     onSelectYesterday = viewModel::selectYesterday,
@@ -178,25 +122,26 @@ fun MainDashboardScreen(
                     modifier = modifier,
                 )
             }
-
-            Destination.Timeline -> {
-                val successData = uiState as? UiState.Success
-                if (successData != null) {
+        )
+        if (showActivityDetail && successData != null) {
+            add(
+                BackEntry("timeline") {
                     ActivityTimelineScreen(
                         rangeLabel = selectedRange.label,
                         hourlyBuckets = successData.data.hourlyBuckets,
                         isRootActive = successData.data.isRootActive,
                         onBack = { showActivityDetail = false },
+                        onSelectApp = { selectedAppForDetail = it },
                         onLaunchApp = viewModel::launchApp,
                         onToggleFreeze = viewModel::toggleAppFreeze,
                     )
                 }
-            }
-
-            Destination.AppDetail -> {
-                val successData = uiState as? UiState.Success
-                val app = selectedAppForDetail
-                if (successData != null && app != null) {
+            )
+        }
+        val app = selectedAppForDetail
+        if (app != null && successData != null) {
+            add(
+                BackEntry("app:${app.packageName}") {
                     AppDetailScreen(
                         appInfo = app,
                         rangeLabel = selectedRange.label,
@@ -210,12 +155,124 @@ fun MainDashboardScreen(
                         isRootActive = successData.data.isRootActive,
                     )
                 }
-            }
+            )
         }
     }
+
+    PredictiveBackStack(
+        entries = entries,
+        onPop = {
+            // Pop one level: an app record returns to whatever opened it.
+            when {
+                selectedAppForDetail != null -> selectedAppForDetail = null
+                showActivityDetail -> showActivityDetail = false
+            }
+        },
+    )
 }
 
-private enum class Destination { Dashboard, Timeline, AppDetail }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DashboardDestination(
+    uiState: UiState,
+    selectedRange: DashboardRange,
+    searchQuery: String,
+    isSearchActive: Boolean,
+    onSearchActiveChange: (Boolean) -> Unit,
+    onSearchQueryChanged: (String) -> Unit,
+    showDatePicker: Boolean,
+    onOpenDatePicker: () -> Unit,
+    onDismissDatePicker: () -> Unit,
+    onSelectCustomDate: (Long) -> Unit,
+    onRefresh: () -> Unit,
+    onSelectToday: () -> Unit,
+    onSelectYesterday: () -> Unit,
+    onSelectThisWeek: () -> Unit,
+    onSelectThisMonth: () -> Unit,
+    currentMonthName: String,
+    onOpenTimeline: () -> Unit,
+    onSelectApp: (AppUsageInfo) -> Unit,
+    onLaunchApp: (String) -> Unit,
+    onToggleFreeze: (String, Boolean) -> Unit,
+    onRequestUsageAccess: () -> Unit,
+    onRetry: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    if (showDatePicker) {
+        val initialUtcMillis = remember(selectedRange.startTime) {
+            localDateToUtcMidnight(selectedRange.startTime)
+        }
+        val maxUtcMillis = remember { utcEndOfToday() }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialUtcMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= maxUtcMillis
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = onDismissDatePicker,
+            colors = DatePickerDefaults.colors(
+                containerColor = Console.Paper2,
+                titleContentColor = Console.Ink,
+                headlineContentColor = Console.Ink,
+                weekdayContentColor = Console.Muted,
+                subheadContentColor = Console.Muted,
+                yearContentColor = Console.Muted,
+                currentYearContentColor = Console.Cool,
+                selectedYearContentColor = Console.AccentInk,
+                selectedYearContainerColor = Console.Accent,
+                dayContentColor = Console.Ink2,
+                selectedDayContentColor = Console.AccentInk,
+                selectedDayContainerColor = Console.Accent,
+                todayContentColor = Console.Cool,
+                todayDateBorderColor = Console.Cool,
+                dividerColor = Console.Rule,
+            ),
+            confirmButton = {
+                TextButton(onClick = {
+                    onDismissDatePicker()
+                    datePickerState.selectedDateMillis?.let(onSelectCustomDate)
+                }) {
+                    Text("Select", color = Console.Accent, fontWeight = FontWeight.Medium)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissDatePicker) {
+                    Text("Cancel", color = Console.Muted)
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    DashboardScaffold(
+        uiState = uiState,
+        selectedRange = selectedRange,
+        searchQuery = searchQuery,
+        isSearchActive = isSearchActive,
+        onSearchActiveChange = onSearchActiveChange,
+        onSearchQueryChanged = onSearchQueryChanged,
+        onOpenDatePicker = onOpenDatePicker,
+        onRefresh = onRefresh,
+        onSelectToday = onSelectToday,
+        onSelectYesterday = onSelectYesterday,
+        onSelectThisWeek = onSelectThisWeek,
+        onSelectThisMonth = onSelectThisMonth,
+        currentMonthName = currentMonthName,
+        onOpenTimeline = onOpenTimeline,
+        onSelectApp = onSelectApp,
+        onLaunchApp = onLaunchApp,
+        onToggleFreeze = onToggleFreeze,
+        onRequestUsageAccess = onRequestUsageAccess,
+        onRetry = onRetry,
+        snackbarHostState = snackbarHostState,
+        listState = listState,
+        modifier = modifier,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,15 +300,20 @@ private fun DashboardScaffold(
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
+    FrostField(modifier) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Console.Paper,
+        modifier = Modifier.fillMaxSize(),
+        // Transparent so the drifting frost field behind the stack shows through every
+        // screen; the scaffold is layout, not a painted surface.
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Console.Paper)
+                    // A frost pane over the field: the drifting light shows through the
+                    // bar rather than being cut off by an opaque strip.
+                    .background(Console.Paper.copy(alpha = 0.72f))
                     .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
@@ -368,6 +430,7 @@ private fun DashboardScaffold(
                 }
             }
         }
+    }
     }
 }
 
@@ -504,8 +567,9 @@ private fun DashboardContent(
 
 /**
  * The page's one loud thing: the total, then the band that shows how it was spent.
- * A soft amber wash behind the reading is the only gradient on the screen — it marks the
- * hero without adding a card, and is faint enough to read as paper rather than gloss.
+ * The reading sits on the app's one glass pane — frosted, with a cold sheen and a single
+ * glint as it appears — so the number reads as engraved under ice rather than printed on
+ * a card.
  */
 @Composable
 private fun HeroReading(
@@ -535,15 +599,28 @@ private fun HeroReading(
                 .clip(ConsoleShape.hero)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Console.Accent.copy(alpha = 0.055f), Console.Paper),
+                        colors = listOf(Console.Accent.copy(alpha = 0.07f), Console.Paper.copy(alpha = 0.72f)),
                     ),
                 )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .border(1.dp, Console.Glaze.copy(alpha = 0.16f), ConsoleShape.hero),
         ) {
+            // The sheen and the one-time glint: what makes the pane read as glass.
+            GlassSurface(
+                modifier = Modifier.matchParentSize().clip(ConsoleShape.hero),
+                fill = androidx.compose.ui.graphics.Color.Transparent,
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(ConsoleShape.hero),
+            ) {
+                GlassGlint()
+            }
             HourRecordBody(
                 totalScreenTimeMs = totalScreenTimeMs,
                 hourlyBuckets = hourlyBuckets,
                 rangeTitle = rangeTitle,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             )
         }
 
@@ -590,6 +667,7 @@ private fun HourRecordBody(
     totalScreenTimeMs: Long,
     hourlyBuckets: List<com.frost.time.data.HourlyUsage>,
     rangeTitle: String,
+    modifier: Modifier = Modifier,
 ) {
     val hours = java.util.concurrent.TimeUnit.MILLISECONDS.toHours(totalScreenTimeMs)
     val minutes = java.util.concurrent.TimeUnit.MILLISECONDS.toMinutes(totalScreenTimeMs) % 60
@@ -600,7 +678,7 @@ private fun HourRecordBody(
         label = "heroFade",
     )
 
-    Column {
+    Column(modifier) {
         MeasuredText(
             value = formatHoursMinutes(hours, minutes),
             size = 76,
@@ -608,20 +686,17 @@ private fun HourRecordBody(
             letterSpacing = -0.055f,
             modifier = Modifier.alpha(display),
         )
-        // One sentence of orientation, not a repeat of the facts row below. It says how
-        // spread the day was, which is the thing a total alone cannot.
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = when {
-                totalScreenTimeMs == 0L -> "Nothing measured for ${rangeTitle.lowercase()}."
-                activeHours <= 1 -> "All of it inside a single hour."
-                activeHours >= 12 -> "Spread thin across $activeHours hours of the day."
-                else -> "Gathered into $activeHours of the day's 24 hours."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = Console.Muted,
-            modifier = Modifier.alpha(display),
-        )
+        // One sentence, and only when it adds something the facts row cannot: an empty
+        // range says so here, because "none" in a facts row is easy to miss.
+        if (totalScreenTimeMs == 0L) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Nothing measured for ${rangeTitle.lowercase()}.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Console.Muted,
+                modifier = Modifier.alpha(display),
+            )
+        }
     }
 }
 

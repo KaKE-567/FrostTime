@@ -48,14 +48,7 @@ fun DayShapeSection(
                 color = Console.Ink,
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "What the record says about how you used the screen, not how much.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Console.Muted,
-        )
-
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             when {

@@ -17,29 +17,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-/** Console palette, graphite colourway. oklch converted to sRGB. */
+/** Console palette, frost colourway. oklch converted to sRGB. */
 object Console {
-    val Paper = Color(0xFF0D1013)
-    val Paper2 = Color(0xFF15191C)
-    val Paper3 = Color(0xFF06080B)
-    val Ink = Color(0xFFECEFF2)
-    val Ink2 = Color(0xFFC3C8CC)
-    val Muted = Color(0xFF9DA2A8)
-    val Rule = Color(0xFF2D3135)
-    val Rule2 = Color(0xFF484E54)
+    val Paper = Color(0xFF0C1116)
+    val Paper2 = Color(0xFF141C24)
+    val Paper3 = Color(0xFF070B10)
+    val Ink = Color(0xFFE9F0F6)
+    val Ink2 = Color(0xFFC0CDD8)
+    val Muted = Color(0xFF93A3B1)
+    val Rule = Color(0xFF2A3742)
+    val Rule2 = Color(0xFF455663)
 
     /** A person: the operator, the one primary control, a deviation. */
-    val Accent = Color(0xFFF7B83D)
-    val AccentInk = Color(0xFF1C0E00)
-    val AccentSoft = Color(0xFF38280A)
+    val Accent = Color(0xFF9FD8FF)
+    val AccentInk = Color(0xFF06131E)
+    val AccentSoft = Color(0xFF12324A)
 
     /** An instrument: every reading, trace and version the device wrote. */
-    val Cool = Color(0xFF6EBCFC)
-    val CoolSoft = Color(0xFF142E43)
+    val Cool = Color(0xFF7EE3C3)
+    val CoolSoft = Color(0xFF10342C)
     val Ok = Color(0xFF61CB7C)
     val OkSoft = Color(0xFF162519)
-    val Bad = Color(0xFFF66D67)
-    val BadSoft = Color(0xFF2F1A18)
+    val Bad = Color(0xFFF68067)
+    val BadSoft = Color(0xFF2F1D18)
+
+    /** A glaze laid over content: the tint a frosted pane picks up from the cold. */
+    val Glaze = Color(0xFFA8C6DD)
 }
 
 /**
@@ -98,11 +101,17 @@ object ConsoleMotion {
     /** A value changing in place, such as a refreshed reading. */
     const val VALUE_MS = 240
 
-    /** A surface expanding or collapsing. */
+    /** A surface expanding or collapsing, or a released back-gesture settling. */
     const val EXPAND_MS = 260
 
     /** A whole screen entering or leaving. Long enough to read direction. */
     const val SCREEN_MS = 300
+
+    /** The tail of a committed back gesture, which usually starts from mid-screen. */
+    const val POP_MS = 200
+
+    /** The specular sweep crossing a glass surface once as it appears. */
+    const val GLINT_MS = 900
 
     /** The band drawing itself on first load. */
     const val CHART_MS = 520

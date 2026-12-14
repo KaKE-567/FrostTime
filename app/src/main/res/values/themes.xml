@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Console: graphite ground, light system bars. The launch window uses the same
-         paper colour so the app does not flash white before Compose draws. -->
+    <!-- Frost: a cold paper ground, light system bars. The launch window uses the same
+         paper colour so the app does not flash another colour before Compose draws. -->
     <style name="Theme.FrostTime" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">@color/console_paper</item>
+        <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
