@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,7 +42,6 @@ import java.util.concurrent.TimeUnit
 fun AppDetailScreen(
     appInfo: AppUsageInfo,
     rangeLabel: String,
-    totalScreenTimeMs: Long,
     hourlyBuckets: List<HourlyUsage>,
     onBack: () -> Unit,
     onLaunchApp: (String) -> Unit,
@@ -49,6 +50,9 @@ fun AppDetailScreen(
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
+    val heroIcon = remember(appInfo.packageName, appInfo.icon) {
+        appInfo.icon?.toBitmap(144, 144)?.asImageBitmap()
+    }
 
     // Extract this app's exact usage for each of the 24 hours
     val appHourlyUsage = remember(appInfo.packageName, hourlyBuckets) {
@@ -102,7 +106,7 @@ fun AppDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.Rounded.ArrowBack,
+                            Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back"
                         )
                     }
@@ -110,7 +114,7 @@ fun AppDetailScreen(
                 actions = {
                     IconButton(onClick = { onLaunchApp(appInfo.packageName) }) {
                         Icon(
-                            Icons.Rounded.Launch,
+                            Icons.AutoMirrored.Rounded.Launch,
                             contentDescription = "Open App",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -164,18 +168,20 @@ fun AppDetailScreen(
                                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                 contentAlignment = Alignment.Center
                             ) {
-                                appInfo.icon?.let {
+                                if (heroIcon != null) {
                                     Image(
-                                        bitmap = it.toBitmap(192, 192).asImageBitmap(),
+                                        bitmap = heroIcon,
                                         contentDescription = appInfo.appName,
                                         modifier = Modifier.size(52.dp)
                                     )
-                                } ?: Text(
-                                    text = appInfo.appName.take(1).uppercase(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.headlineMedium
-                                )
+                                } else {
+                                    Text(
+                                        text = appInfo.appName.take(1).uppercase(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.headlineMedium
+                                    )
+                                }
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
@@ -258,7 +264,7 @@ fun AppDetailScreen(
                             }
 
                             LinearProgressIndicator(
-                                progress = appInfo.percentage.coerceIn(0f, 1f),
+                                progress = { appInfo.percentage.coerceIn(0f, 1f) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(8.dp)
@@ -611,7 +617,7 @@ fun AppDetailScreen(
                                 )
                             ) {
                                 Icon(
-                                    Icons.Rounded.Launch,
+                                    Icons.AutoMirrored.Rounded.Launch,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )

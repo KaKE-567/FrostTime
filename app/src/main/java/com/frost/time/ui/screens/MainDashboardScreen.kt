@@ -1,6 +1,5 @@
 package com.frost.time.ui.screens
 
-import android.app.Activity
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,7 +57,6 @@ fun MainDashboardScreen(
         AppDetailScreen(
             appInfo = selectedAppForDetail!!,
             rangeLabel = selectedRange.label,
-            totalScreenTimeMs = successData.totalScreenTimeMs,
             hourlyBuckets = successData.hourlyBuckets,
             onBack = { selectedAppForDetail = null },
             onLaunchApp = { viewModel.launchApp(it) },
@@ -75,7 +72,6 @@ fun MainDashboardScreen(
         val successData = (uiState as UiState.Success).data
         ActivityTimelineScreen(
             rangeLabel = selectedRange.label,
-            totalScreenTimeMs = successData.totalScreenTimeMs,
             hourlyBuckets = successData.hourlyBuckets,
             onBack = { showActivityDetail = false },
             onLaunchApp = { viewModel.launchApp(it) },
@@ -230,9 +226,10 @@ fun MainDashboardScreen(
                     }
                 }
 
-                is UiState.RootRequired -> {
-                    RootRequiredScreen(
-                        onGrantRoot = { viewModel.requestRootAccess() }
+                is UiState.NeedsUsageAccess -> {
+                    UsageAccessScreen(
+                        onOpenSettings = { viewModel.requestUsageAccess() },
+                        onGrantRoot = { viewModel.loadDataForSelectedRange(showLoadingIndicator = true) }
                     )
                 }
 
@@ -311,7 +308,7 @@ fun MainDashboardScreen(
                             BentoStatsRow(
                                 unlockCount = data.unlockCount,
                                 sessionCount = data.sessionCount,
-                                isRootActive = true
+                                isRootActive = data.isRootActive
                             )
                         }
 
@@ -354,7 +351,7 @@ fun MainDashboardScreen(
                             AppUsageRow(
                                 item = appItem,
                                 index = index,
-                                isRootActive = true,
+                                isRootActive = data.isRootActive,
                                 onAppClick = { selectedAppForDetail = it },
                                 onLaunchApp = { viewModel.launchApp(it) },
                                 onToggleFreeze = { pkg, freeze -> viewModel.toggleAppFreeze(pkg, freeze) }
@@ -483,12 +480,11 @@ private fun TimeFilterChip(
 }
 
 @Composable
-private fun RootRequiredScreen(
+private fun UsageAccessScreen(
+    onOpenSettings: () -> Unit,
     onGrantRoot: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activity = LocalContext.current as? Activity
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -523,14 +519,14 @@ private fun RootRequiredScreen(
                 }
 
                 Text(
-                    text = "Root Access Required",
+                    text = "Usage Access Needed",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
                 )
 
                 Text(
-                    text = "FrostTime is built strictly for rooted devices (Magisk, KernelSU, APatch) to eliminate background polling services and ensure 0.0% battery drain.",
+                    text = "Android keeps the screen-time data; FrostTime only reads it when you open the app, so there is still no background service. Grant usage access to continue — root is optional but adds silent granting and app freezing.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -539,19 +535,19 @@ private fun RootRequiredScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Button(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("Open Usage Access Settings", fontWeight = FontWeight.SemiBold)
+                }
+
+                OutlinedButton(
                     onClick = onGrantRoot,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Grant Root Access", fontWeight = FontWeight.SemiBold)
-                }
-
-                OutlinedButton(
-                    onClick = { activity?.finishAffinity() },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text("Exit")
+                    Text("Grant via Root & Retry")
                 }
             }
         }

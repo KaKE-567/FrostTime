@@ -45,7 +45,10 @@ fun ScreenTimeRing(
     }
 
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val appsToDraw = topApps.take(6)
+    // Percentages are each app's share of *total* screen time, so they can sum to less than
+    // 1 when only six are drawn; normalise so the visible slices fill exactly one turn.
+    val appsToDraw = topApps.take(6).filter { it.durationMs > 0 }
+    val drawnShare = appsToDraw.sumOf { it.percentage.toDouble() }.toFloat().takeIf { it > 0f } ?: 1f
 
     Box(
         modifier = modifier
@@ -79,11 +82,10 @@ fun ScreenTimeRing(
             // 2. Colored Slices for Top Apps
             if (totalScreenTimeMs > 0) {
                 var currentAngle = -90f
-                val totalSweepAllowed = 360f * animationProgress.value
 
                 appsToDraw.forEachIndexed { index, app ->
                     val color = RingPalette[index % RingPalette.size]
-                    val sweep = (app.percentage * 360f) * animationProgress.value
+                    val sweep = (app.percentage / drawnShare * 360f) * animationProgress.value
 
                     // Draw arc slice with subtle padding gap
                     if (sweep > 3f) {

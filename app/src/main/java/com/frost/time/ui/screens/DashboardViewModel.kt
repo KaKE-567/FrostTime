@@ -23,7 +23,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
-    val currentMonthName: String = SimpleDateFormat("MMMM", Locale.getDefault()).format(Calendar.getInstance().time)
+    val currentMonthName: String =
+        SimpleDateFormat("MMMM", Locale.getDefault()).format(Calendar.getInstance().time)
 
     private val _selectedRange = MutableStateFlow(createTodayRange())
     val selectedRange: StateFlow<DashboardRange> = _selectedRange.asStateFlow()
@@ -32,30 +33,34 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private var foregroundTickerJob: Job? = null
+    private var loadJob: Job? = null
+
+    /** Root can appear or disappear between sessions (user reboots, grants Magisk). */
+    private val _isRootActive = MutableStateFlow(false)
+    val isRootActive: StateFlow<Boolean> = _isRootActive.asStateFlow()
 
     init {
         loadDataForSelectedRange(showLoadingIndicator = true)
     }
 
     fun onResume() {
-        val range = _selectedRange.value
-        if (range.isToday || range.type == RangeType.THIS_WEEK || range.type == RangeType.THIS_MONTH) {
+        if (isLiveRange(_selectedRange.value)) {
             loadDataForSelectedRange(showLoadingIndicator = false)
-            startForegroundTicker()
         }
+        startForegroundTicker()
     }
 
-    fun onPause() {
-        stopForegroundTicker()
-    }
+    fun onPause() = stopForegroundTicker()
+
+    private fun isLiveRange(range: DashboardRange) =
+        range.isToday || range.type == RangeType.THIS_WEEK || range.type == RangeType.THIS_MONTH
 
     private fun startForegroundTicker() {
         stopForegroundTicker()
         foregroundTickerJob = viewModelScope.launch {
             while (isActive) {
-                delay(10_000L) // Refresh every 10 seconds while screen is on
-                val range = _selectedRange.value
-                if (range.isToday || range.type == RangeType.THIS_WEEK || range.type == RangeType.THIS_MONTH) {
+                delay(10_000L) // Only while the screen is on and the range still moves.
+                if (isLiveRange(_selectedRange.value)) {
                     loadDataForSelectedRange(showLoadingIndicator = false)
                 }
             }
@@ -67,131 +72,107 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         foregroundTickerJob = null
     }
 
-    fun selectToday() {
-        _selectedRange.value = createTodayRange()
-        startForegroundTicker()
-        loadDataForSelectedRange(showLoadingIndicator = false)
-    }
+    fun selectToday() = select(createTodayRange())
 
-    fun selectYesterday() {
-        _selectedRange.value = createYesterdayRange()
-        stopForegroundTicker()
-        loadDataForSelectedRange(showLoadingIndicator = false)
-    }
+    fun selectYesterday() = select(createYesterdayRange())
 
-    fun selectThisWeek() {
-        _selectedRange.value = createThisWeekRange()
-        startForegroundTicker()
-        loadDataForSelectedRange(showLoadingIndicator = false)
-    }
+    fun selectThisWeek() = select(createThisWeekRange())
 
-    fun selectThisMonth() {
-        _selectedRange.value = createThisMonthRange()
-        startForegroundTicker()
+    fun selectThisMonth() = select(createThisMonthRange())
+
+    private fun select(range: DashboardRange) {
+        if (range == _selectedRange.value) return
+        _selectedRange.value = range
+        // Live ranges follow the clock; fixed ones do not, so the ticker is pointless.
+        if (isLiveRange(range)) startForegroundTicker() else stopForegroundTicker()
         loadDataForSelectedRange(showLoadingIndicator = false)
     }
 
     fun selectCustomDateFromUtcMillis(utcMillis: Long) {
-        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            timeInMillis = utcMillis
-        }
-        val year = utcCal.get(Calendar.YEAR)
-        val month = utcCal.get(Calendar.MONTH)
-        val day = utcCal.get(Calendar.DAY_OF_MONTH)
-
+        // The DatePicker reports a UTC-midnight instant; build the range in local time.
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
         val localCal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, year)
-            set(Calendar.MONTH, month)
-            set(Calendar.DAY_OF_MONTH, day)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+            clear()
+            set(
+                utcCal.get(Calendar.YEAR),
+                utcCal.get(Calendar.MONTH),
+                utcCal.get(Calendar.DAY_OF_MONTH),
+                0, 0, 0
+            )
         }
 
         val today = Calendar.getInstance()
-        val isToday = (localCal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) &&
-                       localCal.get(Calendar.YEAR) == today.get(Calendar.YEAR))
-
         val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-        val isYesterday = (localCal.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR) &&
-                           localCal.get(Calendar.YEAR) == yesterday.get(Calendar.YEAR))
-
-        if (isToday) {
-            selectToday()
-            return
+        when {
+            sameDay(localCal, today) -> selectToday()
+            sameDay(localCal, yesterday) -> selectYesterday()
+            else -> select(
+                DashboardRange(
+                    type = RangeType.CUSTOM,
+                    startTime = localCal.timeInMillis,
+                    endTime = localCal.timeInMillis + 86_400_000L - 1L,
+                    label = SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(localCal.time),
+                    isToday = false
+                )
+            )
         }
-        if (isYesterday) {
-            selectYesterday()
-            return
-        }
-
-        val dateStr = SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(localCal.time)
-        _selectedRange.value = DashboardRange(
-            type = RangeType.CUSTOM,
-            startTime = localCal.timeInMillis,
-            endTime = localCal.timeInMillis + 86_400_000L - 1L,
-            label = dateStr,
-            isToday = false
-        )
-        stopForegroundTicker()
-        loadDataForSelectedRange(showLoadingIndicator = false)
     }
+
+    private fun sameDay(a: Calendar, b: Calendar) =
+        a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR) &&
+            a.get(Calendar.YEAR) == b.get(Calendar.YEAR)
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
     }
 
     fun loadDataForSelectedRange(showLoadingIndicator: Boolean = false) {
-        viewModelScope.launch {
+        // The ticker can fire while a previous load is still reading events; the newest
+        // range wins, so cancel the stale one instead of queueing it behind it.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             if (showLoadingIndicator || _uiState.value !is UiState.Success) {
                 _uiState.value = UiState.Loading
             }
 
-            val rootElevated = repository.checkAndElevateRoot()
-            if (!rootElevated) {
-                _uiState.value = UiState.RootRequired
+            val root = repository.checkAndElevateRoot()
+            _isRootActive.value = root
+            if (!repository.isPermissionGranted()) {
+                _uiState.value = UiState.NeedsUsageAccess
                 return@launch
             }
 
             val range = _selectedRange.value
-            val currentNow = System.currentTimeMillis()
-            val queryEnd = if (range.isToday || range.type == RangeType.THIS_WEEK || range.type == RangeType.THIS_MONTH) {
-                currentNow
-            } else {
-                range.endTime
-            }
+            val queryEnd = if (isLiveRange(range)) System.currentTimeMillis() else range.endTime
 
             try {
-                val data = repository.fetchDashboardDataForRange(
-                    startTime = range.startTime,
-                    endTime = queryEnd,
-                    isToday = range.isToday
+                _uiState.value = UiState.Success(
+                    repository.fetchDashboardDataForRange(
+                        startTime = range.startTime,
+                        endTime = queryEnd,
+                        isToday = range.isToday
+                    )
                 )
-                _uiState.value = UiState.Success(data)
             } catch (e: Exception) {
                 if (_uiState.value !is UiState.Success) {
-                    _uiState.value = UiState.Error(e.message ?: "Failed to read screen stats via root")
+                    _uiState.value = UiState.Error(e.message ?: "Could not read usage data")
                 }
             }
         }
     }
 
-    fun requestRootAccess() {
-        loadDataForSelectedRange(showLoadingIndicator = true)
+    /** Opens the system Usage Access screen so a non-root device can still use the app. */
+    fun requestUsageAccess() {
+        viewModelScope.launch {
+            getApplication<Application>().startActivity(repository.usageAccessSettingsIntent())
+        }
     }
 
-    fun launchApp(packageName: String) {
-        repository.openApp(packageName)
-    }
+    fun launchApp(packageName: String) = repository.openApp(packageName)
 
     fun toggleAppFreeze(packageName: String, freeze: Boolean) {
         viewModelScope.launch {
-            if (freeze) {
-                repository.freezeApp(packageName)
-            } else {
-                repository.unfreezeApp(packageName)
-            }
+            if (freeze) repository.freezeApp(packageName) else repository.unfreezeApp(packageName)
             loadDataForSelectedRange(showLoadingIndicator = false)
         }
     }
@@ -203,72 +184,56 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     companion object {
         fun createTodayRange(): DashboardRange {
-            val todayMidnight = Calendar.getInstance().apply {
+            val midnight = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }.timeInMillis
-            return DashboardRange(
-                type = RangeType.TODAY,
-                startTime = todayMidnight,
-                endTime = System.currentTimeMillis(),
-                label = "Today",
-                isToday = true
-            )
+            return DashboardRange(RangeType.TODAY, midnight, System.currentTimeMillis(), "Today", isToday = true)
         }
 
         fun createYesterdayRange(): DashboardRange {
-            val yestMidnight = Calendar.getInstance().apply {
+            val midnight = Calendar.getInstance().apply {
                 add(Calendar.DAY_OF_YEAR, -1)
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }.timeInMillis
-            return DashboardRange(
-                type = RangeType.YESTERDAY,
-                startTime = yestMidnight,
-                endTime = yestMidnight + 86_400_000L - 1L,
-                label = "Yesterday",
-                isToday = false
-            )
+            return DashboardRange(RangeType.YESTERDAY, midnight, midnight + 86_400_000L - 1L, "Yesterday")
         }
 
         fun createThisWeekRange(): DashboardRange {
-            val weekCal = Calendar.getInstance().apply {
+            val monday = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
-                val dow = get(Calendar.DAY_OF_WEEK)
-                val daysSinceMonday = if (dow == Calendar.SUNDAY) 6 else (dow - Calendar.MONDAY)
-                add(Calendar.DAY_OF_YEAR, -daysSinceMonday)
+                val sinceMonday = (get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+                add(Calendar.DAY_OF_YEAR, -sinceMonday)
             }
             return DashboardRange(
-                type = RangeType.THIS_WEEK,
-                startTime = weekCal.timeInMillis,
-                endTime = System.currentTimeMillis(),
-                label = "This Week Total",
-                isToday = false
+                RangeType.THIS_WEEK,
+                monday.timeInMillis,
+                System.currentTimeMillis(),
+                "This Week Total"
             )
         }
 
         fun createThisMonthRange(): DashboardRange {
-            val monthCal = Calendar.getInstance().apply {
+            val first = Calendar.getInstance().apply {
                 set(Calendar.DAY_OF_MONTH, 1)
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
-            val monthName = SimpleDateFormat("MMMM", Locale.getDefault()).format(monthCal.time)
             return DashboardRange(
-                type = RangeType.THIS_MONTH,
-                startTime = monthCal.timeInMillis,
-                endTime = System.currentTimeMillis(),
-                label = "$monthName Total",
-                isToday = false
+                RangeType.THIS_MONTH,
+                first.timeInMillis,
+                System.currentTimeMillis(),
+                "${SimpleDateFormat("MMMM", Locale.getDefault()).format(first.time)} Total"
             )
         }
     }

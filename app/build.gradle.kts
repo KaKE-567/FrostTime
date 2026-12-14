@@ -29,6 +29,18 @@ android {
             enableV1Signing = true
             enableV2Signing = true
         }
+
+        // A release signed with the debug key cannot be published or trusted. Supply a real
+        // keystore via env vars in CI; without it the release APK is left unsigned.
+        create("release") {
+            val storePath = System.getenv("FROSTTIME_KEYSTORE")
+            if (storePath != null) {
+                storeFile = file(storePath)
+                storePassword = System.getenv("FROSTTIME_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("FROSTTIME_KEY_ALIAS")
+                keyPassword = System.getenv("FROSTTIME_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -38,7 +50,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (System.getenv("FROSTTIME_KEYSTORE") != null) {
+                signingConfigs.getByName("release")
+            } else {
+                null
+            }
         }
         debug {
             isMinifyEnabled = false
@@ -99,4 +115,7 @@ dependencies {
     // Debugging
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // Unit tests (pure JVM — no device needed)
+    testImplementation("junit:junit:4.13.2")
 }

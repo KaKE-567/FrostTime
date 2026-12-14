@@ -18,22 +18,6 @@ data class DashboardRange(
     val isToday: Boolean = false
 )
 
-data class DayItem(
-    val timeInMillis: Long,
-    val dayOfWeek: String,
-    val dayOfMonth: Int,
-    val monthName: String,
-    val isToday: Boolean,
-    val isYesterday: Boolean,
-    val label: String
-)
-
-enum class TimeRange(val title: String) {
-    TODAY("Today"),
-    YESTERDAY("Yesterday"),
-    WEEK("7 Days")
-}
-
 data class HourlyUsage(
     val hour: Int,
     val durationMs: Long,
@@ -60,12 +44,14 @@ data class UsageDashboardData(
     val mostUsedApp: String,
     val hourlyBuckets: List<HourlyUsage>,
     val appList: List<AppUsageInfo>,
-    val isRootActive: Boolean = true
+    val isRootActive: Boolean = false
 )
 
 sealed interface UiState {
     data object Loading : UiState
-    data object RootRequired : UiState
+
+    /** Usage access is the only hard requirement: read it, then the dashboard works. */
+    data object NeedsUsageAccess : UiState
     data class Success(val data: UsageDashboardData) : UiState
     data class Error(val message: String) : UiState
 }

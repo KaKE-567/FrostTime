@@ -1,7 +1,7 @@
 # ❄️ FrostTime
 
 > **Bare-Metal, Zero-Drain Screen Time Monitor for Android**  
-> Powered by Root & Jetpack Compose (Material You & MIUIX Aesthetics)
+> Powered by Jetpack Compose (Material You & MIUIX Aesthetics) · Root optional
 
 ![Android](https://img.shields.io/badge/Android-8.0%2B-brightgreen.svg)
 ![Root](https://img.shields.io/badge/Root-Magisk%20%7C%20KernelSU%20%7C%20APatch-blue.svg)
@@ -19,11 +19,10 @@ Standard Digital Wellbeing and 3rd-party screen time monitors are notorious reso
 - They sync constantly with cloud services.
 
 **FrostTime is engineered differently:**
-1. **0.0% Idle Battery & CPU Drain**: No persistent background services, no daemons, and no accessibility services. Android's OS already logs foreground transitions internally; FrostTime queries this data strictly **on-demand in <30ms** when opened.
-2. **Root Superpowers (`libsu`)**:
-   - **Silent 1-Click Permissions**: Automatically grants `PACKAGE_USAGE_STATS` without forcing you to dig into settings.
-   - **Hardware Wakeup & Unlock Tracking**: Accurate screen wake statistics directly from low-level system dumps.
-   - **Zero-Overhead Digital Detox (App Freezing)**: Freeze/suspend distracting apps with `pm suspend` directly from the UI.
+1. **No background work**: no persistent background services, daemons, or accessibility services. Android already logs foreground transitions; FrostTime reads them on demand when you open it.
+2. **Root is optional (`libsu`)** — the dashboard works on any device with usage access:
+   - **Non-root**: grant Usage Access from Settings once; everything except freezing works.
+   - **Rooted (Magisk / KernelSU / APatch)**: silent usage-access grant plus app freezing via `pm suspend`.
 3. **Ultra-Modern Visuals**:
    - Pure OLED Black (`#000000`) canvas.
    - Squircle frosted cards inspired by **HyperOS / MIUIX** and **Material You**.
@@ -58,16 +57,23 @@ Every commit pushed to `main` triggers a GitHub Actions workflow that compiles b
 
 ### Local Build (Android Studio or CLI)
 ```bash
-# Clone the repository
 git clone https://github.com/KaKE-567/FrostTime.git
 cd FrostTime
 
-# Build Debug APK
-./gradlew assembleDebug
+./gradlew assembleDebug      # debug APK, debug-signed
+./gradlew testDebugUnitTest  # JVM unit tests, no device needed
+```
 
-# Build Release APK
+Release builds are only signed when a keystore is supplied, so a CI release cannot silently
+ship with the debug key:
+
+```bash
+export FROSTTIME_KEYSTORE=/path/to/release.keystore
+export FROSTTIME_KEYSTORE_PASSWORD=… FROSTTIME_KEY_ALIAS=… FROSTTIME_KEY_PASSWORD=…
 ./gradlew assembleRelease
 ```
+
+Without those variables `assembleRelease` still builds, but produces an **unsigned** APK.
 
 ---
 

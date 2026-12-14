@@ -51,7 +51,7 @@ fun BentoStatsRow(
             )
         }
 
-        // Engine Status Banner Card (Root Only)
+        // Engine status banner: root is optional, so the badge reflects what is actually on.
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -87,13 +87,13 @@ fun BentoStatsRow(
 
                     Column {
                         Text(
-                            text = "Bare-Metal Root Engine",
+                            text = if (isRootActive) "Root Engine" else "On-Demand Reader",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Zero background drain · 0.0% battery",
+                            text = "No background service · 0% idle drain",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -105,7 +105,7 @@ fun BentoStatsRow(
                     shape = CircleShape
                 ) {
                     Text(
-                        text = "ROOT ONLY",
+                        text = if (isRootActive) "ROOT" else "STANDARD",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,

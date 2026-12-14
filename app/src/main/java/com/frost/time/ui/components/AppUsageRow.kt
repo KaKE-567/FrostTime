@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,6 +51,11 @@ fun AppUsageRow(
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
+
+    // toBitmap() on every recomposition decoded the drawable mid-scroll; cache one bitmap.
+    val iconBitmap = remember(item.packageName, item.icon) {
+        item.icon?.toBitmap(96, 96)?.asImageBitmap()
+    }
 
     val animatedProgress by animateFloatAsState(
         targetValue = item.percentage,
@@ -98,18 +104,20 @@ fun AppUsageRow(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center
                 ) {
-                    item.icon?.let {
+                    if (iconBitmap != null) {
                         Image(
-                            bitmap = it.toBitmap(128, 128).asImageBitmap(),
+                            bitmap = iconBitmap,
                             contentDescription = item.appName,
                             modifier = Modifier.size(36.dp)
                         )
-                    } ?: Text(
-                        text = item.appName.take(1).uppercase(),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    } else {
+                        Text(
+                            text = item.appName.take(1).uppercase(),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(14.dp))
@@ -212,7 +220,7 @@ fun AppUsageRow(
                         DropdownMenuItem(
                             text = { Text("Open App") },
                             leadingIcon = {
-                                Icon(Icons.Rounded.Launch, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                Icon(Icons.AutoMirrored.Rounded.Launch, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             },
                             onClick = {
                                 menuExpanded = false
@@ -264,7 +272,7 @@ fun AppUsageRow(
 
             // Rounded Progress Indicator matching Ring Color
             LinearProgressIndicator(
-                progress = animatedProgress,
+                progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
