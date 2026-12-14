@@ -11,11 +11,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.frost.time.R
 
 /** Console palette, frost colourway. oklch converted to sRGB. */
 object Console {
@@ -47,9 +49,15 @@ object Console {
 
 /**
  * Used where a value was measured by the system rather than written by a person:
- * monospace, tabular. The theme's loudest element, and never a label or a control.
+ * Space Grotesk — a geometric grotesque with tabular-ish figures, cold and instrument-
+ * like without the typewriter feel of the platform mono. The theme's loudest element,
+ * and never a label or a control.
  */
-val MeasuredFamily: FontFamily = FontFamily.Monospace
+val MeasuredFamily: FontFamily = FontFamily(
+    Font(R.font.space_grotesk_regular, FontWeight.Normal),
+    Font(R.font.space_grotesk_medium, FontWeight.Medium),
+    Font(R.font.space_grotesk_bold, FontWeight.Bold),
+)
 
 val ConsoleType = Typography(
     displayLarge = TextStyle(
@@ -57,25 +65,25 @@ val ConsoleType = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 64.sp,
         lineHeight = 64.sp,
-        letterSpacing = (-0.04).em,
+        letterSpacing = (-0.03).em,
     ),
     displayMedium = TextStyle(
         fontFamily = MeasuredFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 40.sp,
         lineHeight = 42.sp,
-        letterSpacing = (-0.03).em,
+        letterSpacing = (-0.02).em,
     ),
-    headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium),
-    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
-    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+    headlineSmall = TextStyle(fontFamily = MeasuredFamily, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium),
+    titleLarge = TextStyle(fontFamily = MeasuredFamily, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium),
+    titleMedium = TextStyle(fontFamily = MeasuredFamily, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+    titleSmall = TextStyle(fontFamily = MeasuredFamily, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontFamily = MeasuredFamily, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontFamily = MeasuredFamily, fontSize = 14.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontFamily = MeasuredFamily, fontSize = 13.sp, lineHeight = 19.sp),
+    labelLarge = TextStyle(fontFamily = MeasuredFamily, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+    labelMedium = TextStyle(fontFamily = MeasuredFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontFamily = MeasuredFamily, fontSize = 12.sp, lineHeight = 16.sp),
 )
 
 /** Console: 10px panels, 6px controls, 4px chips, hairline rules, no shadow. */
@@ -124,5 +132,5 @@ object ConsoleMotion {
 /** A reading in the measured face: what the device recorded, with its unit. */
 val MeasuredStyle = TextStyle(
     fontFamily = MeasuredFamily,
-    fontFeatureSettings = "tnum",
+    fontFeatureSettings = "tnum, lnum",
 )

@@ -171,7 +171,7 @@ fun AppDetailScreen(
                         value = formatDurationFull(appInfo.durationMs),
                         size = 64,
                         lineHeight = 66,
-                        letterSpacing = -0.055f,
+                        letterSpacing = -0.03f,
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -25,7 +25,8 @@ class BackEntry(val key: String, val content: @Composable () -> Unit)
  * The gesture is applied to the screen that would leave as it happens: it follows the
  * finger out and springs back if released early, instead of waiting for the system to
  * commit and then playing a fade. The screen underneath is revealed with the gesture —
- * pushed in from a step back — so a swipe always shows where it is returning to.
+ * it rises from its parked step-back toward full size as the finger moves — so the
+ * reveal and the exit stay locked together and the commit has nothing left to jump.
  *
  * Forward pushes pick their arrival motif from the destination key, so consecutive
  * pushes do not repeat the same move; back is always the same gesture-tracked slide,
@@ -52,7 +53,8 @@ fun PredictiveBackStack(
     PredictiveBackHandler(enabled = entries.size > 1) { backEvents ->
         try {
             backEvents.collect { event -> progress.snapTo(1f - event.progress) }
-            // Committed: finish the exit from wherever the finger left it.
+            // Committed: finish the exit from wherever the finger left it. The revealed
+            // screen is driven by the same value, so it lands as the top settles.
             progress.animateTo(0f, tween(ConsoleMotion.POP_MS, easing = FastOutSlowInEasing))
             onPop()
             // The popped entry is gone; the revealed entry below is the settled top.
@@ -71,7 +73,8 @@ fun PredictiveBackStack(
             val isTop = index == depth
 
             // How far this layer has receded into the background (1 = a full step back).
-            val receded = remember(entry.key) { Animatable(if (isTop) 0f else 1f) }
+            // A covered layer sits back; the live gesture brings it forward again.
+            val receded = remember(entry.key) { Animatable(0f) }
             LaunchedEffect(isTop) {
                 if (!isTop && receded.value < 1f) {
                     receded.animateTo(1f, tween(ConsoleMotion.SCREEN_MS, easing = FastOutSlowInEasing))
@@ -115,7 +118,11 @@ fun PredictiveBackStack(
                             translationX += gestureReveal * size.width * TOP_TRAVEL
                             alpha = minOf(a, (p / SETTLE_AT).coerceIn(0f, 1f))
                         } else {
-                            val r = maxOf(receded.value, gestureReveal)
+                            // The revealed screen travels WITH the gesture: it is parked
+                            // a step back while covered and returns to full size as the
+                            // finger moves, so on commit it is already home and the
+                            // promotion to top is invisible instead of a snap.
+                            val r = receded.value * (1f - gestureReveal)
                             translationX = -r * size.width * UNDER_TRAVEL
                             val s = 1f - r * (1f - UNDER_SCALE)
                             scaleX = s

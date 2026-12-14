@@ -683,7 +683,7 @@ private fun HourRecordBody(
             value = formatHoursMinutes(hours, minutes),
             size = 76,
             lineHeight = 76,
-            letterSpacing = -0.055f,
+            letterSpacing = -0.03f,
             modifier = Modifier.alpha(display),
         )
         // One sentence, and only when it adds something the facts row cannot: an empty

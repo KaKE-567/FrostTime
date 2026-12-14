@@ -66,9 +66,9 @@ fun PanelLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * A measured value set in mono. A monospace space is a full character cell, so at display
- * sizes "13m 3s" splits into two floating numbers; the gap between number and unit is set
- * to a fraction of the space's own advance so the reading stays one phrase.
+ * A measured value set in the measured face. Space Grotesk is proportional, so a normal
+ * word space already separates number and unit; it is only nudged down a little so a
+ * reading like "1h 42m" stays one phrase rather than two floating tokens.
  */
 @Composable
 fun MeasuredText(
@@ -76,8 +76,8 @@ fun MeasuredText(
     size: Int,
     modifier: Modifier = Modifier,
     color: Color = Console.Ink,
-    lineHeight: Int = (size * 1.02f).toInt(),
-    letterSpacing: Float = -0.06f,
+    lineHeight: Int = (size * 1.04f).toInt(),
+    letterSpacing: Float = -0.03f,
     maxLines: Int = 1,
 ) {
     val base = MeasuredStyle.copy(
@@ -94,13 +94,16 @@ fun MeasuredText(
     )
 }
 
-/** Sets every run of spaces to a fraction of its advance, keeping the words close. */
+/**
+ * Narrows the one space that sits between a unit and the next number ("59m 34s"),
+ * so a reading stays one phrase. Word spaces elsewhere ("3 pm to 4 pm") are left alone.
+ */
 private fun tightenSpaces(value: String, size: Int): AnnotatedString =
     buildAnnotatedString {
         append(value)
-        Regex(" +").findAll(value).forEach {
+        Regex("(?<=[hms]) (?=\\d)").findAll(value).forEach {
             addStyle(
-                SpanStyle(fontSize = (size * 0.26f).sp),
+                SpanStyle(fontSize = (size * 0.42f).sp),
                 it.range.first,
                 it.range.last + 1,
             )
