@@ -120,6 +120,10 @@ class UsageRepository(private val context: Context) {
      * UsageStats' totals disagree with the event stream on some OEMs. Taking the larger of
      * the two per package, capped at the elapsed time, stops one source's blind spot from
      * erasing an app's usage.
+     *
+     * `queryUsageStats` returns one entry per package per day, so entries are grouped into
+     * day buckets first and summed; keeping only the largest entry would turn a week into
+     * its busiest single day.
      */
     private fun systemTotals(startTime: Long, endTime: Long): Map<String, Long> {
         val raw = try {
@@ -132,14 +136,25 @@ class UsageRepository(private val context: Context) {
             return emptyMap()
         }
 
+        val singleDay = (endTime - startTime) <= 86_400_000L
         val totals = mutableMapOf<String, Long>()
+        val seenBuckets = HashMap<String, MutableSet<Long>>()
         for (stat: UsageStats in raw) {
             val pkg = stat.packageName ?: continue
             if (pkg == SessionAccumulator.SKIP_PACKAGE || pkg == SessionAccumulator.SKIP_SYSTEM_UI) continue
             val duration = stat.totalTimeInForeground
             if (duration <= 0) continue
             if (stat.lastTimeStamp < startTime || stat.firstTimeStamp > endTime) continue
-            totals[pkg] = maxOf(totals[pkg] ?: 0L, duration)
+
+            // One day: entries outside the exact window can still bleed in, so take the best.
+            if (singleDay) {
+                totals[pkg] = maxOf(totals[pkg] ?: 0L, duration)
+            } else {
+                // Per-day entries: a repeated bucket must not be counted twice.
+                val bucketKey = stat.firstTimeStamp / 86_400_000L
+                val seen = seenBuckets.getOrPut(pkg) { mutableSetOf() }
+                if (seen.add(bucketKey)) totals[pkg] = (totals[pkg] ?: 0L) + duration
+            }
         }
         return totals
     }

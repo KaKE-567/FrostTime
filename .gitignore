@@ -14,3 +14,6 @@ captures
 .externalNativeBuild
 .cxx
 *.apk
+
+# Hallmark build records
+.hallmark/

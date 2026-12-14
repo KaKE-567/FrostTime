@@ -35,9 +35,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private var foregroundTickerJob: Job? = null
     private var loadJob: Job? = null
 
-    /** Root can appear or disappear between sessions (user reboots, grants Magisk). */
-    private val _isRootActive = MutableStateFlow(false)
-    val isRootActive: StateFlow<Boolean> = _isRootActive.asStateFlow()
+    /** Set when a freeze or unfreeze command fails, so the screen can say so. */
+    private val _actionError = MutableStateFlow<String?>(null)
+    val actionError: StateFlow<String?> = _actionError.asStateFlow()
+
+    fun clearActionError() {
+        _actionError.value = null
+    }
 
     init {
         loadDataForSelectedRange(showLoadingIndicator = true)
@@ -46,8 +50,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun onResume() {
         if (isLiveRange(_selectedRange.value)) {
             loadDataForSelectedRange(showLoadingIndicator = false)
+            startForegroundTicker()
         }
-        startForegroundTicker()
     }
 
     fun onPause() = stopForegroundTicker()
@@ -135,8 +139,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.value = UiState.Loading
             }
 
-            val root = repository.checkAndElevateRoot()
-            _isRootActive.value = root
+            // A usage grant cannot be revoked while the app is open, and the refresh ticker
+            // would otherwise run a root shell command every 10 s. Only check when it lapses.
+            if (!repository.isPermissionGranted()) {
+                repository.checkAndElevateRoot()
+            }
             if (!repository.isPermissionGranted()) {
                 _uiState.value = UiState.NeedsUsageAccess
                 return@launch
@@ -172,7 +179,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun toggleAppFreeze(packageName: String, freeze: Boolean) {
         viewModelScope.launch {
-            if (freeze) repository.freezeApp(packageName) else repository.unfreezeApp(packageName)
+            val ok = if (freeze) repository.freezeApp(packageName) else repository.unfreezeApp(packageName)
+            if (!ok) {
+                _actionError.value =
+                    if (freeze) "Could not freeze $packageName" else "Could not unfreeze $packageName"
+            }
             loadDataForSelectedRange(showLoadingIndicator = false)
         }
     }

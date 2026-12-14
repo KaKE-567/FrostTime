@@ -4,12 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.*
@@ -17,16 +18,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.frost.time.data.AppUsageInfo
-import com.frost.time.ui.theme.RingPalette
+import com.frost.time.ui.theme.Console
+import com.frost.time.ui.theme.ConsoleShape
+import com.frost.time.ui.theme.MeasuredStyle
 import java.util.concurrent.TimeUnit
 
 private fun openSystemSettings(context: Context, packageName: String) {
@@ -39,6 +42,14 @@ private fun openSystemSettings(context: Context, packageName: String) {
     } catch (_: Exception) {}
 }
 
+private fun appMarkColor(index: Int) =
+    if (index % 4 == 0) Console.Accent else Console.Cool
+
+/**
+ * One line of the record: the app, what it measured, its share as a hairline rule beneath.
+ * Rows inside a [ConsolePanel] share seams, so no card is drawn per app.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppUsageRow(
     item: AppUsageInfo,
@@ -47,238 +58,180 @@ fun AppUsageRow(
     onAppClick: (AppUsageInfo) -> Unit = {},
     onLaunchApp: (String) -> Unit,
     onToggleFreeze: (String, Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
 
-    // toBitmap() on every recomposition decoded the drawable mid-scroll; cache one bitmap.
     val iconBitmap = remember(item.packageName, item.icon) {
         item.icon?.toBitmap(96, 96)?.asImageBitmap()
     }
 
-    val animatedProgress by animateFloatAsState(
-        targetValue = item.percentage,
-        label = "appProgress"
-    )
-
     val minutes = TimeUnit.MILLISECONDS.toMinutes(item.durationMs)
-    val formattedDuration = if (minutes >= 60) {
-        val h = minutes / 60
-        val m = minutes % 60
-        "${h}h ${m}m"
-    } else {
-        "${minutes}m"
-    }
+    val durationText = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
     val percentageInt = (item.percentage * 100).toInt()
+    val markColor = if (item.isSuspended) Console.Bad else appMarkColor(index)
 
-    // Assign color consistent with the donut ring
-    val appAccentColor = if (item.isSuspended) {
-        MaterialTheme.colorScheme.tertiary
-    } else {
-        RingPalette[index % RingPalette.size]
-    }
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        onClick = { onAppClick(item) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = { onAppClick(item) },
+                onLongClick = { menuExpanded = true },
+            )
+            .padding(vertical = 12.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // The app mark: its icon on the deepest step, a 1px rule, 4px corner.
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(Console.Paper3, MarkShape)
+                    .border(1.dp, Console.Rule, MarkShape),
+                contentAlignment = Alignment.Center,
             ) {
-                // App Icon inside squircle container
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (iconBitmap != null) {
-                        Image(
-                            bitmap = iconBitmap,
-                            contentDescription = item.appName,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    } else {
-                        Text(
-                            text = item.appName.take(1).uppercase(),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                // App Name and Package
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = item.appName,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-
-                        if (item.isSuspended) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = "FROZEN",
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = item.packageName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap,
+                        contentDescription = item.appName,
+                        modifier = Modifier.size(24.dp),
                     )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Time and Percentage Pill
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                } else {
                     Text(
-                        text = formattedDuration,
+                        text = item.appName.take(1).lowercase(),
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
+                        color = markColor,
                     )
-                    Surface(
-                        color = appAccentColor.copy(alpha = 0.15f),
-                        shape = CircleShape
-                    ) {
-                        Text(
-                            text = "$percentageInt%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = appAccentColor,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-
-                // Options Menu
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("App Details & Graph") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.BarChart, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onAppClick(item)
-                            }
-                        )
-
-                        DropdownMenuItem(
-                            text = { Text("Open App") },
-                            leadingIcon = {
-                                Icon(Icons.AutoMirrored.Rounded.Launch, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onLaunchApp(item.packageName)
-                            }
-                        )
-
-                        if (isRootActive) {
-                            if (item.isSuspended) {
-                                DropdownMenuItem(
-                                    text = { Text("Unfreeze App (Root)") },
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onToggleFreeze(item.packageName, false)
-                                    }
-                                )
-                            } else {
-                                DropdownMenuItem(
-                                    text = { Text("Freeze App (Root)") },
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.AcUnit, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onToggleFreeze(item.packageName, true)
-                                    }
-                                )
-                            }
-                        }
-
-                        DropdownMenuItem(
-                            text = { Text("System Settings") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                openSystemSettings(context, item.packageName)
-                            }
-                        )
-                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(Modifier.width(12.dp))
 
-            // Rounded Progress Indicator matching Ring Color
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape),
-                color = appAccentColor,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.appName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Console.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = item.packageName,
+                    style = MeasuredStyle.copy(fontSize = 11.sp),
+                    color = Console.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (item.isSuspended) {
+                StateChip("frozen", Console.Bad)
+                Spacer(Modifier.width(8.dp))
+            }
+
+            // What the device measured: tabular figures, right-aligned so the column reads.
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = durationText,
+                    style = MeasuredStyle.copy(fontSize = 15.sp),
+                    color = Console.Ink,
+                )
+                Text(
+                    text = "$percentageInt%",
+                    style = MeasuredStyle.copy(fontSize = 11.sp),
+                    color = Console.Muted,
+                )
+            }
+
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = "Options for ${item.appName}",
+                        tint = Console.Muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    modifier = Modifier
+                        .background(Console.Paper2)
+                        .border(1.dp, Console.Rule, ConsoleShape.chip),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Open record") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.BarChart, null, tint = Console.Cool, modifier = Modifier.size(18.dp))
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onAppClick(item)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Open app") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Launch,
+                                null,
+                                tint = Console.Cool,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onLaunchApp(item.packageName)
+                        },
+                    )
+                    if (isRootActive) {
+                        DropdownMenuItem(
+                            text = { Text(if (item.isSuspended) "Unfreeze" else "Freeze") },
+                            leadingIcon = {
+                                Icon(
+                                    if (item.isSuspended) Icons.Rounded.WbSunny else Icons.Rounded.AcUnit,
+                                    null,
+                                    tint = Console.Accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleFreeze(item.packageName, !item.isSuspended)
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("System settings") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Settings, null, tint = Console.Muted, modifier = Modifier.size(18.dp))
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            openSystemSettings(context, item.packageName)
+                        },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // The share as a rule, not a chunky bar: a 2px track with the measured part filled.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 46.dp)
+                .height(2.dp)
+                .background(Console.Rule),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(item.percentage.coerceIn(0f, 1f))
+                    .background(markColor),
             )
         }
     }
