@@ -1,14 +1,10 @@
 package com.frost.time.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frost.time.data.HourlyUsage
@@ -32,7 +28,6 @@ fun HourRecord(
 ) {
     val hours = TimeUnit.MILLISECONDS.toHours(totalScreenTimeMs)
     val minutes = TimeUnit.MILLISECONDS.toMinutes(totalScreenTimeMs) % 60
-    val maxHour = hourlyBuckets.maxOfOrNull { it.durationMs }?.coerceAtLeast(1L) ?: 1L
     val peakHour = hourlyBuckets.maxByOrNull { it.durationMs }?.hour ?: -1
     val peakMs = hourlyBuckets.maxByOrNull { it.durationMs }?.durationMs ?: 0L
     val activeHours = hourlyBuckets.count { it.durationMs > 0 }
@@ -52,56 +47,14 @@ fun HourRecord(
 
         Spacer(Modifier.height(16.dp))
 
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(112.dp),
-        ) {
-            val cell = size.width / 24f
-            val innerGap = cell * 0.16f
-            val barWidth = cell - innerGap
-            val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-            val floor = 3.dp.toPx()
-
-            drawRect(
-                color = Console.Rule,
-                topLeft = Offset(0f, size.height - floor),
-                size = Size(size.width, floor),
-            )
-
-            hourlyBuckets.take(24).forEachIndexed { hour, bucket ->
-                val used = bucket.durationMs > 0
-                val share = bucket.durationMs.toFloat() / maxHour.toFloat()
-                val height = if (used) {
-                    (size.height * (0.20f + 0.80f * share)).coerceAtLeast(floor * 3)
-                } else {
-                    floor
-                }
-                drawRoundRect(
-                    color = when {
-                        !used -> Console.Rule
-                        hour == peakHour -> Console.Accent
-                        else -> Console.Cool.copy(alpha = 0.8f)
-                    },
-                    topLeft = Offset(cell * hour + innerGap / 2f, size.height - height),
-                    size = Size(barWidth, height),
-                    cornerRadius = radius,
-                )
-            }
-        }
+        HourBand(
+            hourDurations = hourlyBuckets.toHourDurations(),
+            highlightHour = peakHour,
+        )
 
         Spacer(Modifier.height(8.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("12 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-            Text("6 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-            Text("noon", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-            Text("6 pm", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-            Text("12 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-        }
+        HourAxis()
 
         Spacer(Modifier.height(16.dp))
         Hairline()

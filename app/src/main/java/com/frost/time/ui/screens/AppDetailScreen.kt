@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,9 +22,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -63,9 +59,6 @@ fun AppDetailScreen(
             hourlyBuckets.find { it.hour == hour }
                 ?.topApps?.find { it.packageName == appInfo.packageName }?.durationMs ?: 0L
         }
-    }
-    val maxAppHourly = remember(appHourlyUsage) {
-        appHourlyUsage.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     }
     val peakHour = remember(appHourlyUsage) {
         val maxVal = appHourlyUsage.maxOrNull() ?: 0L
@@ -188,42 +181,12 @@ fun AppDetailScreen(
                 ConsolePanel(modifier = Modifier.padding(vertical = 14.dp)) {
                     PanelLabel("Use in each hour")
                     Spacer(Modifier.height(14.dp))
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(112.dp),
-                    ) {
-                        val gap = size.width / 24
-                        val barWidth = (gap * 0.62f).coerceAtLeast(2.dp.toPx())
-                        val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                        for (hour in 0..23) {
-                            val dur = appHourlyUsage[hour]
-                            val used = dur > 0
-                            val heightPx = if (used) {
-                                size.height * (0.20f + 0.80f * (dur.toFloat() / maxAppHourly))
-                            } else {
-                                3.dp.toPx()
-                            }
-                            drawRoundRect(
-                                color = when {
-                                    hour == selectedHour -> Console.Accent
-                                    used -> Console.Cool.copy(alpha = 0.8f)
-                                    else -> Console.Rule
-                                },
-                                topLeft = Offset(gap * hour + (gap - barWidth) / 2f, size.height - heightPx),
-                                size = Size(barWidth, heightPx),
-                                cornerRadius = radius,
-                            )
-                        }
-                    }
+                    HourBand(
+                        hourDurations = appHourlyUsage,
+                        highlightHour = selectedHour,
+                    )
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("12 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("6 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("noon", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("6 pm", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("12 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                    }
+                    HourAxis()
                 }
             }
 

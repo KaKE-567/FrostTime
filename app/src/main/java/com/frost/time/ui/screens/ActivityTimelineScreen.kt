@@ -1,7 +1,6 @@
 package com.frost.time.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,9 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,7 +63,6 @@ fun ActivityTimelineScreen(
     val peakBucket = remember(hourlyBuckets) { hourlyBuckets.maxByOrNull { it.durationMs } }
     var selectedHour by remember(hourlyBuckets) { mutableIntStateOf(peakBucket?.hour ?: 12) }
     val activeBucket = hourlyBuckets.find { it.hour == selectedHour } ?: HourlyUsage(selectedHour, 0L, 0f)
-    val maxDuration = hourlyBuckets.maxOfOrNull { it.durationMs }?.coerceAtLeast(1L) ?: 1L
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -150,42 +145,13 @@ fun ActivityTimelineScreen(
                         )
                     }
                     Spacer(Modifier.height(14.dp))
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp),
-                    ) {
-                        val gap = size.width / 24
-                        val barWidth = (gap * 0.62f).coerceAtLeast(2.dp.toPx())
-                        val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                        hourlyBuckets.forEachIndexed { i, bucket ->
-                            val used = bucket.durationMs > 0
-                            val isSelected = bucket.hour == selectedHour
-                            val heightPx = if (used) {
-                                size.height * (0.20f + 0.80f * (bucket.durationMs.toFloat() / maxDuration))
-                            } else {
-                                3.dp.toPx()
-                            }
-                            drawRoundRect(
-                                color = when {
-                                    isSelected -> Console.Accent
-                                    used -> Console.Cool.copy(alpha = 0.8f)
-                                    else -> Console.Rule
-                                },
-                                topLeft = Offset(gap * i + (gap - barWidth) / 2f, size.height - heightPx),
-                                size = Size(barWidth, heightPx),
-                                cornerRadius = radius,
-                            )
-                        }
-                    }
+                    HourBand(
+                        hourDurations = hourlyBuckets.toHourDurations(),
+                        highlightHour = selectedHour,
+                        height = 120.dp,
+                    )
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("12 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("6 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("noon", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("6 pm", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                        Text("12 am", style = MaterialTheme.typography.labelSmall, color = Console.Muted)
-                    }
+                    HourAxis()
                 }
             }
 

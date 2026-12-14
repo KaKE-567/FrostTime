@@ -68,8 +68,10 @@ fun AppUsageRow(
     }
 
     val minutes = TimeUnit.MILLISECONDS.toMinutes(item.durationMs)
-    val durationText = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
+    val durationText = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else formatMinutes(item.durationMs)
     val percentageInt = (item.percentage * 100).toInt()
+    // A second of use is not nothing; it is not 0% either.
+    val percentageText = if (percentageInt == 0 && item.durationMs > 0) "<1%" else "$percentageInt%"
     val markColor = if (item.isSuspended) Console.Bad else appMarkColor(index)
 
     Column(
@@ -138,7 +140,7 @@ fun AppUsageRow(
                     color = Console.Ink,
                 )
                 Text(
-                    text = "$percentageInt%",
+                    text = percentageText,
                     style = MeasuredStyle.copy(fontSize = 11.sp),
                     color = Console.Muted,
                 )
